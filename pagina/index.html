@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>A casa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;1,500&display=swap" rel="stylesheet">
+<style>
+  /* A interface do jogo: céu, painéis brancos, azul de menu, verde plumbob */
+  :root {
+    --ceu-alto: #3D9BE0;
+    --ceu-baixo: #A9DBF8;
+    --fundo: #EAF4FC;
+    --papel: #FFFFFF;
+    --borda: #BFDDF3;
+    --azul: #1C6CB5;
+    --tinta: #22314B;
+    --suave: #687891;
+    --plumbob: #2DB84B;
+    --plumbob-claro: #A4EE85;
+    --falha: #D94B3B;
+    --sombra: 0 6px 18px rgba(28, 82, 140, .14);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; color: var(--tinta); background: var(--fundo);
+    background-image: linear-gradient(180deg, var(--ceu-alto) 0, var(--ceu-baixo) 260px, var(--fundo) 520px);
+    background-repeat: no-repeat;
+    font: 400 16px/1.5 "Nunito", system-ui, sans-serif;
+    padding-bottom: calc(176px + env(safe-area-inset-bottom));
+  }
+  button, textarea, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 3px solid var(--plumbob); outline-offset: 3px; }
+
+  .pagina { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+  .topo { padding: 26px 0 14px; color: #fff; }
+  .topo h1 { margin: 0; font: 800 clamp(32px, 7vw, 46px)/1 "Baloo 2", sans-serif; letter-spacing: -0.015em;
+             text-shadow: 0 2px 0 rgba(17, 72, 128, .35); }
+  .topo p { margin: 8px 0 0; font-weight: 600; color: rgba(255,255,255,.95); }
+  .voce { border: 0; background: rgba(255,255,255,.22); color: #fff; font-weight: 800; border-radius: 999px;
+          padding: 1px 10px; cursor: pointer; }
+
+  .colunas { display: grid; gap: 18px; }
+  @media (min-width: 920px) {
+    .colunas { grid-template-columns: 430px 1fr; align-items: start; }
+    .esquerda { position: sticky; top: 16px; }
+    body { padding-bottom: 32px; }
+  }
+
+  .painel { background: var(--papel); border: 2px solid var(--borda); border-radius: 22px; box-shadow: var(--sombra); }
+  .painel h2 { margin: 0; font: 700 19px/1.2 "Baloo 2", sans-serif; color: var(--azul); }
+
+  /* A família */
+  .familia { padding: 16px 14px 14px; }
+  .familia .cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+  .todos { border: 2px solid var(--borda); background: var(--fundo); color: var(--azul); font-weight: 800;
+           border-radius: 999px; padding: 4px 14px; cursor: pointer; font-size: 14px; white-space: nowrap; }
+  .todos[aria-pressed="true"] { background: var(--plumbob); border-color: var(--plumbob); color: #fff; }
+  .grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px 10px; padding-top: 24px; }
+  .cartao { position: relative; }
+  .sim { width: 100%; border: 0; padding: 0; background: none; cursor: pointer; display: block; text-align: center; }
+  .retrato { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden;
+             background: linear-gradient(180deg, #D7ECFB, #A9D3F2); border: 3px solid var(--papel);
+             box-shadow: 0 0 0 2px var(--borda), 0 4px 10px rgba(28, 82, 140, .16);
+             display: grid; place-items: center; font: 800 38px "Baloo 2", sans-serif; color: #fff;
+             transition: box-shadow .15s ease, transform .15s ease; }
+  .retrato img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* Recorte da barra (pequeno) enquanto o retrato do jogo não chega: um
+     medalhão no meio do cartão, em vez de esticar a imagem e borrar */
+  .retrato.recorte img { inset: 12% 0 auto; margin: 0 auto; width: 74%; height: auto; aspect-ratio: 1;
+                         border-radius: 50%; border: 3px solid var(--papel); box-shadow: 0 4px 12px rgba(28, 82, 140, .25); }
+  .faixa { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 6px 6px;
+           background: linear-gradient(180deg, transparent, rgba(16, 44, 82, .82));
+           color: #fff; font: 700 17px/1.1 "Baloo 2", sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .sim[aria-pressed="true"] .retrato { box-shadow: 0 0 0 4px var(--plumbob), 0 8px 18px rgba(45, 184, 75, .35); transform: translateY(-3px); }
+  .sim .info { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.3; color: var(--suave); }
+  .sim .dono { color: var(--plumbob); font-weight: 800; }
+  .plumbob { position: absolute; top: -26px; left: 50%; width: 16px; height: 25px; margin-left: -8px; z-index: 2;
+             opacity: 0; transform: translateY(8px) scale(.5); transition: opacity .2s, transform .2s;
+             filter: drop-shadow(0 2px 3px rgba(20, 110, 40, .45)); }
+  .plumbob::before, .plumbob::after { content: ""; position: absolute; left: 0; border-left: 8px solid transparent; border-right: 8px solid transparent; }
+  .plumbob::before { top: 0; border-bottom: 9px solid var(--plumbob-claro); }
+  .plumbob::after { top: 9px; border-top: 16px solid var(--plumbob); }
+  .sim[aria-pressed="true"] + .plumbob, .cartao:has(.sim[aria-pressed="true"]) .plumbob { opacity: 1; transform: none; animation: gira 3s ease-in-out infinite; }
+  @keyframes gira { 50% { transform: translateY(-4px) scaleX(.55); } }
+  .ficha-btn { position: absolute; top: 6px; right: 6px; z-index: 2; width: 28px; height: 28px; border-radius: 50%;
+               border: 0; background: rgba(255,255,255,.92); color: var(--azul); font: 800 15px/1 "Baloo 2", sans-serif;
+               box-shadow: 0 1px 4px rgba(0,0,0,.2); cursor: pointer; }
+  .vazio { color: var(--suave); padding: 6px 0 4px; margin: 0; }
+
+  /* Escrever */
+  .escrever { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; background: var(--papel);
+              border-top: 2px solid var(--borda); box-shadow: 0 -6px 18px rgba(28, 82, 140, .12);
+              padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); }
+  @media (min-width: 920px) {
+    .escrever { position: static; margin-top: 16px; border: 2px solid var(--borda); border-radius: 22px; box-shadow: var(--sombra); padding: 14px; }
+  }
+  .escrever .dentro { max-width: 1120px; margin: 0 auto; }
+  .para { display: flex; align-items: center; gap: 8px; min-height: 30px; margin-bottom: 8px; font-size: 14.5px; color: var(--suave); }
+  .para b { color: var(--tinta); }
+  .pilha { display: flex; }
+  .pilha span { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--papel); margin-left: -8px;
+                background: #A9D3F2 center / cover no-repeat; box-shadow: 0 0 0 1px var(--borda); }
+  .pilha span:first-child { margin-left: 0; }
+  .linha-envio { display: flex; gap: 8px; align-items: flex-end; }
+  textarea { flex: 1; resize: none; border: 2px solid var(--borda); border-radius: 18px; background: var(--fundo);
+             padding: 11px 14px; min-height: 48px; max-height: 150px; line-height: 1.4; }
+  textarea:focus { outline: none; border-color: var(--azul); }
+  .enviar { height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--plumbob); color: #fff;
+            font: 800 17px "Baloo 2", sans-serif; cursor: pointer; box-shadow: 0 3px 0 #1F8A36; }
+  .enviar:active { transform: translateY(2px); box-shadow: 0 1px 0 #1F8A36; }
+  .enviar:disabled { background: #B8C6D6; box-shadow: none; cursor: not-allowed; }
+  .conta { font-size: 12px; color: var(--suave); text-align: right; min-height: 0; }
+
+  /* O que está acontecendo */
+  .acontece { padding: 16px 14px 6px; }
+  .acontece h2 { margin-bottom: 14px; }
+  .feed { display: flex; flex-direction: column; gap: 14px; padding-bottom: 10px; }
+  .quando { font-size: 12px; color: var(--suave); font-weight: 600; }
+
+  /* mensagem da turma: balão de celular */
+  .sms { align-self: flex-end; max-width: 88%; }
+  .sms .balao { background: var(--azul); color: #fff; border-radius: 18px 18px 4px 18px; padding: 9px 13px; }
+  .sms .de { font-size: 12.5px; color: var(--suave); text-align: right; margin-bottom: 3px; }
+  .sms .de b { color: var(--tinta); }
+
+  /* diário: balão de pensamento saindo do retrato */
+  .pensamento { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: start; }
+  .mini { width: 52px; height: 52px; border-radius: 50%; overflow: hidden; border: 3px solid var(--papel);
+          box-shadow: 0 0 0 2px var(--borda); background: #A9D3F2; display: grid; place-items: center;
+          font: 800 20px "Baloo 2", sans-serif; color: #fff; }
+  .mini img { width: 100%; height: 100%; object-fit: cover; }
+  .nuvem { position: relative; background: var(--papel); border: 2px solid var(--borda); border-radius: 22px;
+           padding: 10px 14px 12px; margin-top: 4px; }
+  .nuvem::before, .nuvem::after { content: ""; position: absolute; background: var(--papel); border: 2px solid var(--borda); border-radius: 50%; }
+  .nuvem::before { width: 12px; height: 12px; left: -15px; top: 12px; }
+  .nuvem::after { width: 7px; height: 7px; left: -24px; top: 22px; }
+  .nuvem .acao { font-weight: 700; }
+  .nuvem .acao b { font: 700 17px "Baloo 2", sans-serif; }
+  .emocao { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0 2px; padding: 1px 10px 1px 8px;
+            border-radius: 999px; font-size: 13px; font-weight: 800; color: #fff; background: var(--cor, #8E99A8); }
+  .pensou { margin: 4px 0 0; font-style: italic; font-weight: 500; }
+  .fala { margin: 6px 0 0; padding-left: 10px; border-left: 3px solid var(--borda); color: var(--suave); }
+
+  /* no jogo: cartão de notificação */
+  .notificacao { background: var(--papel); border: 2px solid var(--borda); border-radius: 16px; overflow: hidden; }
+  .notificacao .barra { display: flex; justify-content: space-between; background: var(--azul); color: #fff;
+                        padding: 5px 12px; font: 700 15px "Baloo 2", sans-serif; }
+  .notificacao .barra .quando { color: rgba(255,255,255,.85); }
+  .notificacao ul { list-style: none; margin: 0; padding: 6px 12px 8px; }
+  .notificacao li { display: grid; grid-template-columns: 22px 1fr; gap: 6px; padding: 3px 0; }
+  .notificacao li.falhou { color: var(--falha); }
+  .marca { font-weight: 800; }
+
+  .aviso { align-self: center; text-align: center; max-width: 92%; background: rgba(255,255,255,.7);
+           border: 2px dashed var(--borda); border-radius: 14px; padding: 6px 12px; color: var(--suave); font-weight: 600; font-size: 14.5px; }
+  .mudanca { background: var(--papel); border: 2px solid var(--plumbob); border-radius: 16px; padding: 10px 14px; }
+  .mudanca b { font: 700 18px "Baloo 2", sans-serif; color: var(--plumbob); display: block; }
+
+  .toast { position: fixed; left: 16px; right: 16px; bottom: calc(150px + env(safe-area-inset-bottom)); z-index: 9;
+           max-width: 520px; margin: 0 auto; background: var(--tinta); color: #fff; border-radius: 14px; padding: 10px 14px;
+           font-weight: 600; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; }
+  .toast.ver { opacity: 1; transform: none; }
+  @media (min-width: 920px) { .toast { bottom: 24px; } }
+
+  dialog { border: 2px solid var(--borda); border-radius: 22px; background: var(--papel); color: var(--tinta);
+           padding: 22px; width: min(92vw, 420px); box-shadow: var(--sombra); }
+  dialog::backdrop { background: rgba(18, 52, 92, .45); }
+  dialog h2 { margin: 0 0 6px; font: 800 24px "Baloo 2", sans-serif; color: var(--azul); }
+  dialog p { margin: 0 0 12px; color: var(--suave); }
+  dialog input { width: 100%; border: 2px solid var(--borda); border-radius: 14px; padding: 11px 14px; background: var(--fundo); }
+  .acoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .acoes button { border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 800; cursor: pointer; }
+  .primario { background: var(--plumbob); color: #fff; }
+  .secundario { background: var(--fundo); color: var(--azul); }
+  .ficha .foto { width: 96px; aspect-ratio: 3/4; border-radius: 14px; overflow: hidden; float: right; margin: 0 0 8px 12px;
+                 background: #A9D3F2; box-shadow: 0 0 0 2px var(--borda); }
+  .ficha .foto img { width: 100%; height: 100%; object-fit: cover; }
+  .ficha dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; font-size: 15px; }
+  .ficha dt { color: var(--suave); }
+  .ficha dd { margin: 0; }
+  .ficha h3 { clear: both; margin: 14px 0 6px; font: 700 17px "Baloo 2", sans-serif; color: var(--azul); }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header class="topo">
+    <h1 id="titulo">A casa</h1>
+    <p>Toque nos Sims que vão receber a sua mensagem. <span id="sou"></span></p>
+  </header>
+
+  <div class="colunas">
+    <div class="esquerda">
+      <section class="painel familia" aria-label="Moradores">
+        <div class="cabeca">
+          <h2>Moradores</h2>
+          <button class="todos" id="todos" type="button" aria-pressed="false">Todos</button>
+        </div>
+        <div class="grade" id="grade"></div>
+      </section>
+
+      <form class="escrever" id="form">
+        <div class="dentro">
+          <div class="para" id="para">Escolha pelo menos um Sim.</div>
+          <div class="linha-envio">
+            <textarea id="texto" rows="1" placeholder="Um segredo, um boato" aria-label="Mensagem"></textarea>
+            <button class="enviar" id="enviar" type="submit" disabled>Enviar</button>
+          </div>
+          <div class="conta" id="conta"></div>
+        </div>
+      </form>
+    </div>
+
+    <section class="painel acontece" aria-live="polite">
+      <h2>Na casa agora</h2>
+      <div class="feed" id="feed"></div>
+    </section>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<dialog id="dlg-nome">
+  <form method="dialog" id="form-nome">
+    <h2>Como você se chama?</h2>
+    <p>Os Sims vão saber quem mandou cada mensagem.</p>
+    <input id="nome" maxlength="30" autocomplete="given-name" required>
+    <div class="acoes"><button class="primario" value="ok">Entrar na casa</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-ficha" class="ficha">
+  <div class="foto" id="ficha-foto"></div>
+  <h2 id="ficha-nome"></h2>
+  <dl id="ficha-dados"></dl>
+  <h3 id="ficha-lacos-titulo">Com os outros</h3>
+  <dl id="ficha-lacos"></dl>
+  <div class="acoes"><button class="secundario" id="fechar-ficha" type="button">Fechar</button></div>
+</dialog>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const ler = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const el = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; };
+  // As cores das emoções, como no painel de humor do jogo
+  const CORES = { feliz: "#E9B21A", triste: "#3B7BD9", irritado: "#E0473A", tenso: "#EE8A2A", envergonhado: "#E06A9C",
+    desconfortavel: "#9A7A55", confiante: "#EF9128", energizado: "#E8A513", flertante: "#E2559A", focado: "#7859D3",
+    inspirado: "#1FA3B0", brincalhao: "#33B786", entediado: "#8E99A8", confuso: "#A486D6" };
+
+  let cliente = ler("cliente");
+  if (!cliente) { cliente = Math.random().toString(36).slice(2) + Date.now().toString(36); guardar("cliente", cliente); }
+  let nome = ler("nome") || "";
+  let sims = [];
+  const escolhidos = new Set();
+  let ultimo = 0, maxCar = 1000, enviando = false;
+
+  function toast(msg) {
+    const t = $("toast"); t.textContent = msg; t.classList.add("ver");
+    clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("ver"), 4000);
+  }
+  function mostrarNome() {
+    const sou = $("sou"); sou.textContent = "";
+    if (!nome) return;
+    sou.append("Você é ");
+    const b = el("button", "voce", nome); b.type = "button"; b.title = "Trocar o nome"; b.onclick = pedirNome;
+    sou.append(b);
+  }
+  function pedirNome() { $("nome").value = nome; $("dlg-nome").showModal(); }
+  $("form-nome").addEventListener("submit", () => {
+    const v = $("nome").value.trim().replace(/\s+/g, " ").slice(0, 30);
+    if (v) { nome = v; guardar("nome", v); mostrarNome(); }
+  });
+
+  const inicial = (n) => (n || "?").slice(0, 1).toUpperCase();
+  function imagem(s, cls) {
+    const r = el("div", cls);
+    if (s && s.foto) { const i = el("img"); i.src = s.foto; i.alt = ""; i.loading = "lazy"; r.append(i); }
+    else r.textContent = inicial(s && s.nome);
+    if (s && s.foto && s.foto_recorte) r.classList.add("recorte");
+    return r;
+  }
+  const juntar = (nomes) => nomes.length < 2 ? nomes.join("") : nomes.slice(0, -1).join(", ") + " e " + nomes[nomes.length - 1];
+
+  function desenharFamilia() {
+    const g = $("grade"); g.textContent = "";
+    if (!sims.length) { g.style.paddingTop = "0"; g.append(el("p", "vazio", "A família ainda não chegou. Quem conduz gera os moradores.")); }
+    else g.style.paddingTop = "";
+    for (const s of sims) {
+      const b = el("button", "sim"); b.type = "button";
+      const r = imagem(s, "retrato"); r.append(el("span", "faixa", s.nome));
+      const info = el("span", "info");
+      if (s.existente) info.append(el("span", "dono", "Dono da casa"), el("br"));
+      info.append([s.idade, ...(s.tracos || []).slice(0, 1)].filter(Boolean).join(", "));
+      b.append(r, info);
+      b.onclick = () => { escolhidos.has(s.nome) ? escolhidos.delete(s.nome) : escolhidos.add(s.nome); atualizarEscolha(); };
+      const f = el("button", "ficha-btn", "i"); f.type = "button"; f.setAttribute("aria-label", `Ficha de ${s.nome}`);
+      f.onclick = () => mostrarFicha(s);
+      const c = el("div", "cartao"); c.append(b, el("span", "plumbob"), f);
+      g.append(c);
+    }
+    $("todos").hidden = sims.length < 2;
+    atualizarEscolha();
+  }
+
+  function atualizarEscolha() {
+    for (const n of [...escolhidos]) if (!sims.some((s) => s.nome === n)) escolhidos.delete(n);
+    document.querySelectorAll(".sim").forEach((b, i) => {
+      const on = escolhidos.has(sims[i].nome);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.setAttribute("aria-label", `${sims[i].nome}${on ? ", vai receber a mensagem" : ""}`);
+    });
+    const todos = sims.length > 1 && escolhidos.size === sims.length;
+    $("todos").setAttribute("aria-pressed", todos ? "true" : "false");
+    const p = $("para"); p.textContent = "";
+    if (!escolhidos.size) p.textContent = "Escolha pelo menos um Sim.";
+    else {
+      const pilha = el("span", "pilha");
+      for (const s of sims.filter((x) => escolhidos.has(x.nome)).slice(0, 5)) {
+        const a = el("span"); if (s.foto) a.style.backgroundImage = `url("${s.foto}")`; pilha.append(a);
+      }
+      const t = el("span"); t.append("Para ", el("b", null, todos ? "todos os moradores" : juntar([...escolhidos])));
+      p.append(pilha, t);
+    }
+    podeEnviar();
+  }
+  $("todos").onclick = () => {
+    if (escolhidos.size === sims.length) escolhidos.clear(); else sims.forEach((s) => escolhidos.add(s.nome));
+    atualizarEscolha();
+  };
+
+  function mostrarFicha(s) {
+    $("ficha-nome").textContent = s.nome;
+    const foto = $("ficha-foto"); foto.textContent = ""; foto.append(imagem(s, "x").firstChild || el("span"));
+    const dl = $("ficha-dados"); dl.textContent = "";
+    const linha = (alvo, k, v) => { if (v) alvo.append(el("dt", null, k), el("dd", null, v)); };
+    linha(dl, "Idade", s.idade); linha(dl, "Traços", (s.tracos || []).join(", ")); linha(dl, "Aspiração", s.aspiracao);
+    linha(dl, "Emprego", s.emprego); linha(dl, "Quem é", s.relacao);
+    const lacos = $("ficha-lacos"); lacos.textContent = "";
+    for (const l of s.lacos || []) linha(lacos, l.com, l.tipo);
+    $("ficha-lacos-titulo").hidden = !(s.lacos || []).length;
+    $("dlg-ficha").showModal();
+  }
+  $("fechar-ficha").onclick = () => $("dlg-ficha").close();
+
+  const texto = $("texto");
+  function podeEnviar() {
+    const n = texto.value.trim().length;
+    $("enviar").disabled = enviando || !n || !escolhidos.size;
+    $("conta").textContent = n > maxCar * 0.8 ? `${n} de ${maxCar} letras` : "";
+  }
+  texto.addEventListener("input", () => { texto.style.height = "auto"; texto.style.height = Math.min(texto.scrollHeight, 150) + "px"; podeEnviar(); });
+  texto.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !$("enviar").disabled) { e.preventDefault(); $("form").requestSubmit(); } });
+
+  $("form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!nome) { pedirNome(); return; }
+    enviando = true; podeEnviar();
+    const todos = escolhidos.size === sims.length && sims.length > 1;
+    try {
+      const r = await fetch("/api/mensagem", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nome, cliente, texto: texto.value, sims: todos ? "todos" : [...escolhidos] }) });
+      const d = await r.json();
+      if (!r.ok) toast(d.erro || "A mensagem não foi enviada. Tente de novo.");
+      else {
+        texto.value = ""; texto.style.height = "auto";
+        toast(d.cortada ? `Enviada, mas ouviram só as primeiras ${maxCar} letras.` : `${juntar(d.para)} ${d.para.length > 1 ? "ouviram" : "ouviu"}. A reação aparece em instantes.`);
+        buscarFeed();
+      }
+    } catch (err) { toast("Sem conexão com a casa. Tente de novo."); }
+    enviando = false; podeEnviar();
+  });
+
+  // ---------- o que está acontecendo ----------
+  const hora = (t) => new Date(t * 1000).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  function itemFeed(i) {
+    if (i.tipo === "mensagem") {
+      const c = el("div", "sms");
+      const de = el("div", "de"); de.append(el("b", null, i.de), ` ${i.origem === "twitch" ? "(chat da Twitch) " : ""}para ${juntar(i.para)}, ${hora(i.t)}`);
+      c.append(de, el("div", "balao", i.texto));
+      return c;
+    }
+    if (i.tipo === "diario") {
+      const c = el("div", "pensamento");
+      const s = sims.find((x) => x.nome === i.sim) || { nome: i.sim, foto: i.foto };
+      const n = el("div", "nuvem");
+      const acao = el("div", "acao"); acao.append(el("b", null, i.sim), ` ${i.acao}`);
+      n.append(acao);
+      if (i.humor) {
+        const e = el("span", "emocao", `${i.humor.nome}${i.humor.forca ? ", " + i.humor.forca : ""}`);
+        e.style.setProperty("--cor", CORES[i.humor.chave] || "#8E99A8");
+        n.append(e);
+      }
+      n.append(el("p", "pensou", i.texto));
+      if (i.fala && i.alvo) n.append(el("p", "fala", `Para ${i.alvo}: “${i.fala}”`));
+      n.append(el("span", "quando", hora(i.t)));
+      c.append(imagem(s, "mini"), n);
+      return c;
+    }
+    if (i.tipo === "jogo") {
+      const c = el("div", "notificacao");
+      const barra = el("div", "barra"); barra.append(el("span", null, "No jogo"), el("span", "quando", hora(i.t)));
+      const ul = el("ul");
+      for (const l of i.linhas) {
+        const falhou = l.icone === "❌";
+        const li = el("li", falhou ? "falhou" : "");
+        li.append(el("span", "marca", falhou ? "✕" : l.icone === "🛟" ? "!" : "✓"), el("span", null, l.texto));
+        ul.append(li);
+      }
+      c.append(barra, ul);
+      return c;
+    }
+    if (i.tipo === "casa") {
+      const c = el("div", "mudanca");
+      c.append(el("b", null, "Uma família nova se mudou"), el("span", null, juntar(i.sims.map((s) => s.nome))));
+      return c;
+    }
+    if (i.tipo === "aviso") return el("div", "aviso", i.texto);
+    return null;
+  }
+
+  async function buscarFeed() {
+    try {
+      const r = await fetch(`/api/feed?depois=${ultimo}`); const d = await r.json();
+      let recarregar = false;
+      const f = $("feed");
+      for (const i of d.itens) {
+        ultimo = Math.max(ultimo, i.n);
+        if (i.tipo === "casa" || i.tipo === "foto") recarregar = true;
+        const c = itemFeed(i); if (c) f.prepend(c);
+      }
+      while (f.children.length > 120) f.lastChild.remove();
+      if (recarregar) carregarCasa();
+    } catch (e) {}
+  }
+
+  async function carregarCasa() {
+    try {
+      const r = await fetch("/api/casa"); const d = await r.json();
+      sims = d.sims; maxCar = d.max_caracteres || maxCar;
+      $("titulo").textContent = d.lote || "A casa";
+      document.title = d.lote ? `${d.lote}, a casa` : "A casa";
+      desenharFamilia();
+    } catch (e) { toast("Sem conexão com a casa."); }
+  }
+
+  mostrarNome();
+  if (!nome) pedirNome();
+  carregarCasa().then(buscarFeed);
+  setInterval(buscarFeed, 3000);
+  setInterval(carregarCasa, 60000);
+})();
+</script>
+</body>
+</html>

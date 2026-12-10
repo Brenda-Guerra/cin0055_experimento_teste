@@ -139,9 +139,11 @@ def normalizar(texto: str) -> str:
 
 
 def ler_json(caminho: Path, padrao):
+    # OSError: no Windows, ler bem na hora em que o mod troca o arquivo dá
+    # "acesso negado"; vale como "não li agora", e não derruba a rodada.
     try:
         return json.loads(Path(caminho).read_text(encoding="utf-8"))
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
         return padrao
 
 
@@ -152,7 +154,17 @@ def escrever_json(caminho: Path, dados) -> None:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     tmp = caminho.with_suffix(caminho.suffix + ".tmp")
     tmp.write_text(json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, caminho)
+    # No Windows a troca falha se o jogo estiver lendo o arquivo naquele
+    # instante (PermissionError). Antes isso derrubava a rodada; agora tenta de novo.
+    import time
+    for tentativa in range(10):
+        try:
+            os.replace(tmp, caminho)
+            return
+        except PermissionError:
+            if tentativa == 9:
+                raise
+            time.sleep(0.1)
 
 
 class Mundo:

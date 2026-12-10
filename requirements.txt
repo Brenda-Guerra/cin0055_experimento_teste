@@ -1,5 +1,10 @@
-python-telegram-bot[job-queue]>=21.0
+aiohttp>=3.9      # a página da turma (servidor.py)
+mss>=9.0          # print da tela para as fotos dos Sims
+Pillow>=10.0      # recorte das fotos
+numpy
 google-genai>=1.0
 pydantic>=2.0
 python-dotenv>=1.0
-tzdata  # o Windows não tem o banco de fusos horários que o zoneinfo usa
+tzdata            # o Windows não tem o banco de fusos horários que o zoneinfo usa
+# Só para o modo antigo pelo Telegram (bot.py):
+# python-telegram-bot[job-queue]>=21.0

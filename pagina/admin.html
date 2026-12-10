@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Conduzir a casa</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  /* Mesma cara da página da turma: céu, painéis brancos, azul de menu, verde plumbob */
+  :root {
+    --ceu-alto: #3D9BE0; --ceu-baixo: #A9DBF8; --fundo: #EAF4FC; --papel: #FFFFFF; --borda: #BFDDF3;
+    --azul: #1C6CB5; --tinta: #22314B; --suave: #687891; --plumbob: #2DB84B; --plumbob-claro: #A4EE85;
+    --falha: #D94B3B; --ambar: #E9A21B; --sombra: 0 6px 18px rgba(28, 82, 140, .14);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; color: var(--tinta); background: var(--fundo);
+         background-image: linear-gradient(180deg, var(--ceu-alto) 0, var(--ceu-baixo) 260px, var(--fundo) 520px);
+         background-repeat: no-repeat; font: 400 16px/1.5 "Nunito", system-ui, sans-serif; }
+  button, textarea, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--plumbob); outline-offset: 3px; }
+  .pagina { max-width: 1160px; margin: 0 auto; padding: 0 16px 40px; }
+
+  /* topo */
+  .topo { padding: 26px 0 16px; color: #fff; }
+  .topo h1 { margin: 0; font: 800 clamp(32px, 7vw, 46px)/1 "Baloo 2", sans-serif; letter-spacing: -0.015em;
+             text-shadow: 0 2px 0 rgba(17, 72, 128, .35); }
+  .topo p { margin: 8px 0 0; font-weight: 600; color: rgba(255,255,255,.95); }
+  .pilulas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .pilula { display: inline-flex; align-items: center; gap: 7px; background: rgba(255,255,255,.94); color: var(--tinta);
+            border-radius: 999px; padding: 5px 13px 5px 10px; font-weight: 700; font-size: 14px;
+            box-shadow: 0 2px 8px rgba(17, 72, 128, .18); }
+  .pilula i { width: 10px; height: 10px; border-radius: 50%; background: var(--plumbob); flex: none;
+              box-shadow: 0 0 0 3px rgba(45,184,75,.2); }
+  .pilula.ruim i { background: var(--falha); box-shadow: 0 0 0 3px rgba(217,75,59,.2); }
+  .pilula.meio i { background: var(--ambar); box-shadow: 0 0 0 3px rgba(233,162,27,.22); }
+  .pilula small { color: var(--suave); font-weight: 600; font-size: 13px; }
+
+  /* layout */
+  .colunas { display: grid; gap: 18px; }
+  @media (min-width: 940px) {
+    .colunas { grid-template-columns: 350px 1fr; align-items: start; }
+    .esquerda { position: sticky; top: 16px; }
+  }
+  .pilha { display: grid; gap: 18px; }
+  .painel { background: var(--papel); border: 2px solid var(--borda); border-radius: 22px; box-shadow: var(--sombra); padding: 16px; }
+  .painel h2 { margin: 0 0 4px; font: 700 20px/1.2 "Baloo 2", sans-serif; color: var(--azul); }
+  .cabeca { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .dica { color: var(--suave); font-size: 14.5px; margin: 0 0 10px; }
+
+  /* convite */
+  .convite { text-align: center; }
+  #qr { background: #fff; padding: 12px; border-radius: 18px; border: 2px solid var(--borda); margin: 10px auto 12px;
+        display: grid; place-items: center; min-height: 80px; aspect-ratio: 1; max-width: 300px; }
+  #qr img, #qr canvas { width: 100% !important; height: auto !important; image-rendering: pixelated; }
+  .link { font: 700 15px/1.3 "Baloo 2", sans-serif; color: var(--azul); word-break: break-all; background: var(--fundo);
+          border-radius: 12px; padding: 8px 10px; }
+  .convite .botoes { justify-content: center; }
+
+  /* botões */
+  .botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .primario, .secundario { border: 0; border-radius: 999px; padding: 9px 18px; font-weight: 800; cursor: pointer; }
+  .primario { background: var(--plumbob); color: #fff; box-shadow: 0 3px 0 #1F8A36; font: 800 17px "Baloo 2", sans-serif; padding: 8px 22px; }
+  .primario:active { transform: translateY(2px); box-shadow: 0 1px 0 #1F8A36; }
+  .secundario { background: var(--fundo); color: var(--azul); border: 2px solid var(--borda); padding: 7px 16px; font-size: 14.5px; }
+  button:disabled { opacity: .55; cursor: wait; }
+  textarea, input[type=password] { width: 100%; border: 2px solid var(--borda); border-radius: 18px; background: var(--fundo);
+              padding: 11px 14px; resize: vertical; min-height: 48px; }
+  textarea:focus, input:focus { outline: none; border-color: var(--azul); }
+  .msg { margin-top: 10px; font-weight: 700; }
+  .msg:empty { display: none; }
+  .ruim { color: var(--falha); }
+
+  /* aviso no estilo das notificações do jogo */
+  .notificacao { background: var(--papel); border: 2px solid var(--borda); border-radius: 16px; overflow: hidden; box-shadow: var(--sombra); }
+  .notificacao .barra { background: var(--ambar); color: #fff; padding: 5px 14px; font: 700 15px "Baloo 2", sans-serif; }
+  .notificacao p { margin: 0; padding: 10px 14px 12px; font-weight: 600; }
+
+  /* família nova */
+  .gerar { display: grid; gap: 10px; grid-template-columns: 1fr; }
+  .gerar textarea { min-height: 76px; }
+  @media (min-width: 640px) { .gerar { grid-template-columns: 1fr auto; align-items: end; } .gerar .primario { height: 52px; } .gerar textarea { min-height: 52px; } }
+
+  /* moradores: os mesmos cartões da página da turma */
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 16px 12px; margin-top: 12px; }
+  .cartao { position: relative; text-align: center; }
+  .retrato { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden;
+             background: linear-gradient(180deg, #D7ECFB, #A9D3F2); border: 3px solid var(--papel);
+             box-shadow: 0 0 0 2px var(--borda), 0 4px 10px rgba(28, 82, 140, .16);
+             display: grid; place-items: center; font: 800 38px "Baloo 2", sans-serif; color: #fff; }
+  .retrato img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .retrato.recorte img { inset: 12% 0 auto; margin: 0 auto; width: 74%; height: auto; aspect-ratio: 1;
+                         border-radius: 50%; border: 3px solid var(--papel); box-shadow: 0 4px 12px rgba(28, 82, 140, .25); }
+  .faixa { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 6px 6px;
+           background: linear-gradient(180deg, transparent, rgba(16, 44, 82, .82));
+           color: #fff; font: 700 17px/1.1 "Baloo 2", sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+  .origem { position: absolute; top: 6px; left: 6px; z-index: 2; border-radius: 999px; padding: 1px 8px;
+            font: 800 11.5px/1.6 "Nunito", sans-serif; color: #fff; background: var(--plumbob); }
+  .origem.barra { background: var(--azul); }
+  .origem.camera { background: var(--ambar); }
+  .origem.falta { background: #8E99A8; }
+  .camera-btn { position: absolute; top: 6px; right: 6px; z-index: 2; width: 30px; height: 30px; border-radius: 50%; border: 0;
+                background: rgba(255,255,255,.94); box-shadow: 0 1px 4px rgba(0,0,0,.2); cursor: pointer; font-size: 15px; line-height: 1; }
+  .cartao .porque { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.3; color: var(--suave); }
+  .vazio { color: var(--suave); margin: 12px 0 4px; }
+
+  details { margin-top: 14px; border-top: 2px dashed var(--borda); padding-top: 10px; }
+  summary { cursor: pointer; font-weight: 700; color: var(--azul); }
+  ol { margin: 8px 0 4px; padding-left: 20px; color: var(--suave); font-size: 14.5px; }
+  #teste img { width: 180px; border-radius: 14px; margin-top: 10px; box-shadow: 0 0 0 2px var(--borda); }
+
+  /* por dentro: quadrinhos */
+  .quadros { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 8px; }
+  .quadro { background: var(--fundo); border-radius: 14px; padding: 9px 12px; min-width: 0; }
+  .quadro span { display: block; font-size: 12.5px; color: var(--suave); font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+  .quadro b { display: block; font-weight: 700; word-break: break-word; }
+  .quadro.ruim { background: #FDECEA; }
+  .quadro.ruim b { color: var(--falha); }
+  .quadro.largo { grid-column: 1 / -1; }
+
+  .entrar { max-width: 420px; margin: 24px auto 0; }
+  .toast { position: fixed; left: 16px; right: 16px; bottom: 24px; z-index: 9; max-width: 420px; margin: 0 auto;
+           background: var(--tinta); color: #fff; border-radius: 14px; padding: 10px 14px; font-weight: 600; text-align: center;
+           opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .2s; pointer-events: none; }
+  .toast.ver { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="pagina">
+  <header class="topo">
+    <h1>Conduzir a casa</h1>
+    <p id="subtitulo">Mostre o QR code para a turma e acompanhe tudo daqui.</p>
+    <div class="pilulas" id="pilulas"></div>
+  </header>
+
+  <section class="painel entrar" id="entrar" hidden>
+    <h2>Senha de quem conduz</h2>
+    <p class="dica">Fora do computador do jogo, a administração pede a senha (ADMIN_SENHA do .env).</p>
+    <form id="form-senha">
+      <input id="senha" type="password" autocomplete="current-password" aria-label="Senha">
+      <div class="botoes"><button class="primario">Entrar</button></div>
+    </form>
+    <div class="msg ruim" id="msg-senha"></div>
+  </section>
+
+  <div class="colunas" id="painel" hidden>
+    <div class="esquerda">
+      <section class="painel convite">
+        <h2>Convide a turma</h2>
+        <p class="dica" id="link-dica"></p>
+        <div id="qr"></div>
+        <div class="link" id="link">abrindo…</div>
+        <div class="botoes">
+          <button class="secundario" id="copiar" type="button">Copiar link</button>
+          <button class="secundario" id="abrir" type="button">Abrir a página</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="pilha">
+      <div class="notificacao" id="alerta" hidden>
+        <div class="barra">Atenção</div>
+        <p id="alerta-texto"></p>
+      </div>
+
+      <section class="painel">
+        <h2>Família nova</h2>
+        <p class="dica">Os moradores nascem em volta do seu Sim, no lote aberto no jogo. A família atual e as memórias dela vão embora.</p>
+        <div class="gerar">
+          <textarea id="descricao" rows="2" placeholder="Opcional: uma ideia, como “uma família que acabou de ganhar na loteria”"></textarea>
+          <button class="primario" id="gerar" type="button">Gerar família</button>
+        </div>
+        <div class="msg" id="msg-gerar"></div>
+      </section>
+
+      <section class="painel">
+        <div class="cabeca">
+          <h2>Moradores</h2>
+          <span class="dica" id="contagem"></span>
+        </div>
+        <p class="dica" id="sem-retrato"></p>
+        <div class="grade" id="fotos"></div>
+        <details>
+          <summary>Foto pela câmera (reserva)</summary>
+          <ol>
+            <li>No jogo, aproxime a câmera e deixe o jogo na frente da tela.</li>
+            <li>Toque em 📷 num morador, ou em "Câmera em todos".</li>
+            <li>Se o rosto sair do quadro, use "Testar o recorte" e ajuste FOTO_PERTO_TAMANHO e FOTO_PERTO_SUBIR no .env.</li>
+          </ol>
+          <div class="botoes">
+            <button class="secundario" id="refazer" type="button">Câmera em todos</button>
+            <button class="secundario" id="testar" type="button">Testar o recorte</button>
+          </div>
+          <div id="teste"></div>
+        </details>
+        <div class="msg" id="msg-fotos"></div>
+      </section>
+
+      <section class="painel">
+        <h2>Por dentro</h2>
+        <div class="quadros" id="situacao"></div>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const ler = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+  const guardar = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) {} };
+  const el = (tag, cls, texto) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texto != null) e.textContent = texto; return e; };
+  let senha = ler("senha") || "";
+  let qrFeito = "", fotosFeitas = "", linkAtual = "";
+
+  function aviso(texto) {
+    const t = $("toast"); t.textContent = texto; t.classList.add("ver");
+    clearTimeout(aviso.t); aviso.t = setTimeout(() => t.classList.remove("ver"), 2600);
+  }
+
+  async function api(caminho, corpo) {
+    const r = await fetch(caminho, { method: corpo ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", "X-Senha": senha }, body: corpo ? JSON.stringify(corpo) : undefined });
+    const d = await r.json().catch(() => ({}));
+    if (r.status === 403) { mostrarEntrada(senha ? d.erro : (d.erro || "")); throw new Error("senha"); }
+    return { ok: r.ok, d };
+  }
+  function mostrarEntrada(erro) { $("painel").hidden = true; $("entrar").hidden = false; $("msg-senha").textContent = erro || ""; $("senha").focus(); }
+  $("form-senha").onsubmit = (e) => { e.preventDefault(); senha = $("senha").value; guardar("senha", senha); atualizar(); };
+
+  $("copiar").onclick = async () => {
+    try { await navigator.clipboard.writeText(linkAtual); aviso("Link copiado."); }
+    catch (e) { aviso("Não deu para copiar: selecione o link e copie."); }
+  };
+  $("abrir").onclick = () => { if (linkAtual) window.open(linkAtual, "_blank", "noopener"); };
+
+  function pilula(texto, detalhe, nivel) {
+    const p = el("span", "pilula " + (nivel || "")); p.append(el("i"), document.createTextNode(texto));
+    if (detalhe) { p.append(document.createTextNode(" ")); p.append(el("small", null, detalhe)); }
+    return p;
+  }
+
+  function quadro(rotulo, valor, ruim, largo) {
+    const q = el("div", "quadro" + (ruim ? " ruim" : "") + (largo ? " largo" : ""));
+    q.append(el("span", null, rotulo), el("b", null, valor == null || valor === "" ? "—" : String(valor)));
+    return q;
+  }
+
+  // De onde veio a foto de cada morador, pelo texto do servidor
+  function origem(texto, temFoto) {
+    if (!temFoto) return ["sem foto", "falta"];
+    const t = (texto || "").toLowerCase();
+    if (t.startsWith("recortado da barra")) return ["da barra", "barra"];
+    if (t.startsWith("foto da câmera")) return ["câmera", "camera"];
+    return ["do jogo", ""];
+  }
+
+  let porSim = {};
+  function desenharFotos(lista) {
+    const chave = JSON.stringify([lista, porSim]);
+    if (chave === fotosFeitas) return;
+    fotosFeitas = chave;
+    const g = $("fotos"); g.textContent = "";
+    $("contagem").textContent = lista.length ? `${lista.length} na casa` : "";
+    if (!lista.length) { g.append(el("p", "vazio", "Ninguém ainda. Gere uma família.")); return; }
+    for (const s of lista) {
+      const c = el("div", "cartao"), r = el("div", "retrato");
+      if (s.foto) { const i = el("img"); i.src = s.foto; i.alt = `Retrato de ${s.nome}`; r.append(i); }
+      else r.append(document.createTextNode(s.nome.slice(0, 1)));
+      r.append(el("span", "faixa", s.nome));
+      const diag = (porSim || {})[s.nome];
+      const [rotulo, cls] = origem(diag, !!s.foto);
+      if (s.foto && (cls === "barra" || s.pequena)) r.classList.add("recorte");
+      const o = el("span", "origem " + cls, rotulo); o.title = diag || "";
+      const b = el("button", "camera-btn", "📷"); b.type = "button";
+      b.title = `Tirar a foto de ${s.nome} pela câmera do jogo`; b.setAttribute("aria-label", b.title);
+      b.onclick = async () => { const x = await api("/api/admin/fotos", { sims: [s.nome] }); aviso(x.ok ? `Foto de ${s.nome} pedida ao jogo.` : x.d.erro); };
+      c.append(r, o, b);
+      if (!s.foto && diag) c.append(el("span", "porque", diag));
+      g.append(c);
+    }
+  }
+
+  async function atualizar() {
+    let r; try { r = await api("/api/admin/status"); } catch (e) { return; }
+    $("entrar").hidden = true; $("painel").hidden = false;
+    const s = r.d, link = s.link || s.link_local;
+    linkAtual = link;
+    $("link").textContent = link;
+    $("link-dica").textContent = s.link ? "Funciona em qualquer rede, inclusive 4G. Muda quando o servidor reinicia."
+      : `Sem link público (${s.link_erro || "abrindo o túnel…"}): só funciona no mesmo Wi-Fi.`;
+    if (link !== qrFeito) {
+      $("qr").textContent = "";
+      if (window.QRCode) new QRCode($("qr"), { text: link, width: 600, height: 600, correctLevel: QRCode.CorrectLevel.M });
+      else $("qr").append(el("span", "dica", "O QR code não carregou (sem internet). Mostre o link."));
+      qrFeito = link;
+    }
+
+    // pílulas do topo
+    const jogoOk = s.jogo_ha_s != null && s.jogo_ha_s <= 180;
+    const p = $("pilulas"); p.textContent = "";
+    p.append(pilula(jogoOk ? "Jogo conectado" : "Jogo sem resposta", s.seu_sim ? `com ${s.seu_sim}` : "", jogoOk ? "" : "ruim"));
+    p.append(pilula(s.problema ? "Sims parados" : s.estado === "esperando" ? "Esperando mensagens" : s.estado.replace(/^./, (c) => c.toUpperCase()),
+                    null, s.problema ? "ruim" : ""));
+    p.append(pilula(`${s.cota} chamadas hoje`, s.modelo ? `· ${s.modelo}` : "", s.cota < 20 ? "meio" : ""));
+    if (s.fila) p.append(pilula(`${s.fila} na fila`, null, "meio"));
+
+    const tw = s.twitch;
+    if (tw) p.append(pilula(tw.codigo ? "Twitch: falta autorizar" : tw.estado.startsWith("lendo") ? "Twitch conectada" : "Twitch desconectada",
+                            tw.recebidas ? `· ${tw.recebidas} pelo chat` : "", tw.codigo ? "meio" : tw.estado.startsWith("lendo") ? "" : "ruim"));
+    const alertaTwitch = tw && tw.codigo ? `Twitch: abra ${tw.url} na conta que vai ser o bot e digite o código ${tw.codigo}.` : "";
+    const alerta = alertaTwitch || s.fotos.aviso || s.problema;
+    $("alerta").hidden = !alerta; $("alerta-texto").textContent = alerta || "";
+
+    porSim = s.fotos.por_sim || {};
+    desenharFotos(s.fotos.lista || []);
+    const faltam = s.fotos.sem_retrato || [];
+    $("sem-retrato").textContent = !s.fotos.cache ? "Não achei o arquivo de retratos do jogo (localthumbcache.package). O jogo já foi aberto com o mod?"
+      : (s.fotos.faltam || []).length ? `Fotografando no jogo: ${s.fotos.faltam.join(", ")}. Deixe o jogo na tela por alguns segundos.`
+      : faltam.length ? `Sem retrato ainda: ${faltam.join(", ")}. Eles são recortados da barra da família quando o jogo estiver na frente da tela, no modo ao vivo.`
+        + (s.fotos.situacao_barra ? ` (${s.fotos.situacao_barra})` : "")
+      : (s.fotos.lista || []).some((x) => (porSim[x.nome] || "").startsWith("recortado da barra"))
+        ? "“Da barra” é o recorte da tela; o retrato bonito do jogo entra sozinho quando o jogo for fechado e aberto de novo." : "";
+
+    const q = $("situacao"); q.textContent = "";
+    q.append(quadro("Problema", s.problema || "nenhum", !!s.problema, !!s.problema));
+    q.append(quadro("Seu Sim", s.seu_sim || "o jogo ainda não informou", !s.seu_sim));
+    q.append(quadro("Jogo respondeu", s.jogo_ha_s == null ? null : `há ${s.jogo_ha_s} s`, !jogoOk));
+    q.append(quadro("Rodada", s.rodada));
+    q.append(quadro("Mensagens na fila", s.fila));
+    q.append(quadro("Chamadas restantes", s.cota, s.cota < 20));
+    q.append(quadro("IA que respondeu", s.modelo));
+    q.append(quadro("Ordem das IAs", (s.ordem_ias || []).join(" → ")));
+    if (tw) q.append(quadro("Twitch", `${tw.estado} · comando ${tw.comando} · posta: ${tw.postar}`, !tw.estado.startsWith("lendo"), true));
+    q.append(quadro("Fotos", !s.fotos.disponivel ? s.fotos.motivo : "prontas", !s.fotos.disponivel));
+    q.append(quadro("Mod", s.mod, String(s.mod).startsWith("⚠️"), true));
+    q.append(quadro("Lote", s.lote, false, true));
+  }
+
+  $("gerar").onclick = async () => {
+    if (!confirm("Gerar uma família nova? A família atual e as memórias dela vão embora.")) return;
+    $("gerar").disabled = true; $("msg-gerar").textContent = "Gerando a família. Pode levar até um minuto.";
+    try {
+      const r = await api("/api/admin/gerar", { descricao: $("descricao").value });
+      $("msg-gerar").textContent = r.ok ? `Chegaram: ${r.d.sims.join(", ")}.${r.d.aviso ? " " + r.d.aviso : ""}` : r.d.erro;
+    } catch (e) { if (e.message !== "senha") $("msg-gerar").textContent = "Sem conexão com o servidor."; }
+    $("gerar").disabled = false; atualizar();
+  };
+  $("refazer").onclick = async () => {
+    const r = await api("/api/admin/fotos", {});
+    $("msg-fotos").textContent = r.ok ? "Fotos pedidas ao jogo. Volte para a janela do jogo." : r.d.erro;
+  };
+  $("testar").onclick = async () => {
+    $("msg-fotos").textContent = "Print em 3 segundos: mude para a janela do jogo.";
+    await new Promise((ok) => setTimeout(ok, 3000));
+    const r = await api("/api/admin/testar_foto", {});
+    if (!r.ok) { $("msg-fotos").textContent = r.d.erro; return; }
+    $("msg-fotos").textContent = `Recorte atual: FOTO_TAMANHO=${r.d.tamanho} e FOTO_SUBIR=${r.d.subir}.`;
+    const img = el("img"); img.src = r.d.url; img.alt = "Recorte de teste";
+    $("teste").textContent = ""; $("teste").append(img);
+  };
+
+  atualizar();
+  setInterval(() => { if (!$("painel").hidden) atualizar(); }, 4000);
+})();
+</script>
+</body>
+</html>

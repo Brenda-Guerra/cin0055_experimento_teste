@@ -25,6 +25,7 @@ class Mensagem:
     de: str     # primeiro nome de quem mandou
     sim: str    # nome do Sim destinatário
     texto: str
+    outros: tuple = ()  # os outros Sims que receberam a mesma mensagem
 
 
 class Motor:
@@ -40,14 +41,19 @@ class Motor:
         self._arq_cota = mundo.dados / "cota.json"
         self._avisou_cota = False
         self.gerando = False  # True enquanto uma casa nova está sendo gerada
+        # Por que as rodadas pararam (None = tudo certo). O bot avisa no grupo
+        # quando muda: antes elas paravam sem ninguém saber (teste de 05/11).
+        self.problema: str | None = None
+        self._erros_seguidos = 0
         # A segunda chance do cérebro também gasta uma chamada da cota.
         cerebro.ao_chamar_de_novo = self._gastar_chamada
 
     # ---------- entrada ----------
 
-    def receber(self, de: str, sim: str, texto: str) -> None:
-        self.pendentes.append(Mensagem(de, sim, texto))
-        self.mundo.registrar("mensagem", de=de, sim=sim, texto=texto)
+    def receber(self, de: str, sim: str, texto: str, outros=()) -> None:
+        outros = tuple(o for o in outros if o != sim)
+        self.pendentes.append(Mensagem(de, sim, texto, outros))
+        self.mundo.registrar("mensagem", de=de, sim=sim, texto=texto, outros=list(outros))
 
     # ---------- cota diária (guardada em disco, sobrevive a reinícios) ----------
 
@@ -118,6 +124,8 @@ class Motor:
                 if not self._avisou_cota:
                     log.warning("Limite diário de %d chamadas atingido.", self.limite_diario)
                     self._avisou_cota = True
+                self.problema = (f"o limite diário de {self.limite_diario} chamadas ao Gemini acabou "
+                                 "(LIMITE_DIARIO no .env; zera à meia-noite do Pacífico, 4h/5h no Brasil)")
                 return None
             self._avisou_cota = False
 
@@ -125,7 +133,10 @@ class Motor:
             # o Sim continua lembrando e reage na próxima rodada.
             lote, self.pendentes = self.pendentes, []
             for m in lote:
-                self.mundo.lembrar(m.sim, f'{m.de} (pessoa de fora) me disse: "{m.texto}"', fonte="turma")
+                junto = ""
+                if m.outros:
+                    junto = f" (disse para mim e para {', '.join(m.outros)} ao mesmo tempo)"
+                self.mundo.lembrar(m.sim, f'{m.de} (pessoa de fora) me disse: "{m.texto}"{junto}', fonte="turma")
 
             self._gastar_chamada()
             try:
@@ -133,6 +144,7 @@ class Motor:
             except LimiteAtingido as e:
                 log.warning("%s", e)
                 self._pausa_ate = agora + e.espera
+                self.problema = "todos os modelos do Gemini estão sem cota agora; tento de novo a cada minuto"
                 self.mundo.salvar()
                 return None
             except ConteudoBloqueado as e:
@@ -146,11 +158,29 @@ class Motor:
                 log.warning("Rodada perdida: %s", e)
                 self.mundo.registrar("erro", erro=str(e))
                 self._ultima = agora
+                self._erros_seguidos += 1
+                if self._erros_seguidos >= 2:
+                    self.problema = f"o Gemini falhou {self._erros_seguidos} vezes seguidas ({e})"
                 self.mundo.salvar()
+                return None
+            except Exception as e:  # qualquer outra coisa: não pode parar o bot em silêncio
+                log.exception("Erro inesperado na rodada")
+                self.mundo.registrar("erro", erro=f"{type(e).__name__}: {e}")
+                self._ultima = agora
+                self._erros_seguidos += 1
+                self.problema = f"erro inesperado ({type(e).__name__}: {e})"
                 return None
 
             self._ultima = time.monotonic()
-            self.mundo.aplicar(decisoes)
+            try:
+                self.mundo.aplicar(decisoes)
+            except Exception as e:  # ex.: arquivo do jogo preso no Windows
+                log.exception("Não consegui gravar a rodada para o jogo")
+                self._erros_seguidos += 1
+                self.problema = f"não consegui gravar os comandos para o jogo ({type(e).__name__}: {e})"
+                return None
+            self._erros_seguidos = 0
+            self.problema = None
             log.info("Rodada %d: %d decisões, %d chamadas restantes hoje.",
                      self.mundo.rodada, len(decisoes), self.chamadas_restantes())
             return decisoes

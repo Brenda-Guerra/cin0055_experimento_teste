@@ -27,10 +27,12 @@ load_dotenv()
 TOKEN = os.environ["TELEGRAM_TOKEN"]
 GRUPO_ID = int(os.getenv("GRUPO_ID") or 0)           # 0 = aceita qualquer grupo
 ADMIN_ID = int(os.getenv("ADMIN_ID") or 0)           # só essa pessoa pode usar /gerar
-RODADA_S = float(os.getenv("RODADA_SEGUNDOS", 30))     # de quanto em quanto tempo checa
-OCIOSO_S = float(os.getenv("OCIOSO_SEGUNDOS", 120))    # Sims agem sozinhos se ninguém falar
-INTERVALO_PESSOA_S = float(os.getenv("INTERVALO_POR_PESSOA", 30))
-MAX_CARACTERES = int(os.getenv("MAX_CARACTERES", 280))
+RODADA_S = float(os.getenv("RODADA_SEGUNDOS") or 30)     # de quanto em quanto tempo checa
+OCIOSO_S = float(os.getenv("OCIOSO_SEGUNDOS") or 120)    # Sims agem sozinhos se ninguém falar
+INTERVALO_PESSOA_S = float(os.getenv("INTERVALO_POR_PESSOA") or 30)
+# Tamanho máximo de uma mensagem para um Sim. Antes eram 280 e o resto era
+# cortado sem aviso (teste de 05/11: "não aceita mensagens longas").
+MAX_CARACTERES = int(os.getenv("MAX_CARACTERES") or 1000)
 
 logging.basicConfig(format="%(asctime)s %(name)s %(levelname)s %(message)s", level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # não loga a URL com o token
@@ -75,15 +77,15 @@ log.info("Pasta de troca com o jogo: %s", mundo.troca)
 # GEMINI_RESERVAS (opcional): modelos para quando o principal estiver
 # sobrecarregado, separados por vírgula. Vazio = o bot descobre sozinho.
 _reservas = [m.strip() for m in os.getenv("GEMINI_RESERVAS", "").split(",") if m.strip()] or None
-cerebro = Cerebro(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODELO", "gemini-3.5-flash-lite"),
+cerebro = Cerebro(os.getenv("GEMINI_API_KEY") or "", os.getenv("GEMINI_MODELO", "gemini-3.5-flash-lite"),
                   reservas=_reservas)
-gerador = Gerador(cerebro, int(os.getenv("MORADORES_MIN", 2)), int(os.getenv("MORADORES_MAX", 4)),
+gerador = Gerador(cerebro, int(os.getenv("MORADORES_MIN") or 2), int(os.getenv("MORADORES_MAX") or 4),
                   arquivo_recentes=mundo.dados / "nomes_recentes.json", ler_jogo=mundo.jogo_info)
 motor = Motor(
     mundo,
     cerebro,
     ocioso_s=OCIOSO_S,
-    limite_diario=int(os.getenv("LIMITE_DIARIO", 400)),
+    limite_diario=int(os.getenv("LIMITE_DIARIO") or 400),
 )
 
 # "Ana: oi", "Ana, oi", "Ana - oi", "@ana oi" (com @ não precisa de separador)
@@ -211,6 +213,7 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"Moradores: {', '.join(s['nome'] for s in mundo.sims) or 'ninguém'}\n"
         f"Rodada: {mundo.rodada} · mensagens na fila: {len(motor.pendentes)}\n"
         f"Chamadas restantes hoje: {motor.chamadas_restantes()}\n"
+        f"Problema: {motor.problema or 'nenhum'}\n"
         f"Modelo da última resposta: {cerebro.ultimo_modelo or '—'}"
     )
 
@@ -224,9 +227,10 @@ async def cota(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def ao_receber(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     global chat_do_jogo
     msg = update.effective_message
-    if not grupo_permitido(update) or not msg.text:
+    escrito = msg.text or msg.caption  # mensagem com foto: vale a legenda
+    if not grupo_permitido(update) or not escrito:
         return
-    m = ENDERECO.match(msg.text)
+    m = ENDERECO.match(escrito)
     if not m:
         return  # conversa normal do grupo: o bot não se mete
     nome = m.group(1) or m.group(2)
@@ -247,7 +251,8 @@ async def ao_receber(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return  # nome que não é de morador: conversa normal do grupo
 
     pessoa = update.effective_user
-    texto = m.group(3).strip()[:MAX_CARACTERES]
+    inteiro = m.group(3).strip()
+    texto = inteiro[:MAX_CARACTERES]
     if bloqueado(texto):
         # Ignorada: não chega aos Sims nem à IA. O texto não é guardado.
         mundo.registrar("bloqueada", de=pessoa.first_name, sim=sim["nome"])
@@ -266,7 +271,10 @@ async def ao_receber(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     chat_do_jogo = update.effective_chat.id
 
     motor.receber(pessoa.first_name, sim["nome"], texto)
-    log.info("Mensagem de %s para %s recebida.", pessoa.first_name, sim["nome"])
+    log.info("Mensagem de %s para %s recebida (%d caracteres).", pessoa.first_name, sim["nome"], len(texto))
+    if len(inteiro) > MAX_CARACTERES:
+        await msg.reply_text(f"✂️ Mensagem longa: {sim['nome']} ouviu só os primeiros "
+                             f"{MAX_CARACTERES} caracteres.")
     try:
         await msg.set_reaction("👀")  # "o Sim ouviu"
     except TelegramError as e:
@@ -287,8 +295,102 @@ def formatar(d) -> str:
             f"<i>{html.escape(d.diario)}</i>")
 
 
+# ---------- o que de fato aconteceu no jogo (eventos do mod) ----------
+
+MOSTRAR_JOGO = os.getenv("MOSTRAR_JOGO", "1") != "0"
+VERBOS = {"conversar": "conversou com", "elogiar": "elogiou", "discutir": "discutiu com",
+          "fofocar": "fofocou com", "flertar": "flertou com", "abracar": "abraçou",
+          "pedir_desculpas": "pediu desculpas a", "contar_piada": "contou piada para"}
+INFINITIVOS = {"conversar": "conversar com", "elogiar": "elogiar", "discutir": "discutir com",
+               "fofocar": "fofocar com", "flertar": "flertar com", "abracar": "abraçar",
+               "pedir_desculpas": "pedir desculpas a", "contar_piada": "contar piada para",
+               "usar_objeto": "fazer"}
+# Motivos de recusa do jogo, em português de gente.
+MOTIVOS = [("has_met", "eles ainda não se conheciam"), ("ainda não começou", "o outro estava ocupado"),
+           ("fora do lote", "alguém não estava no lote"), ("skill level", "falta habilidade"),
+           ("não existe", "essa interação não existe no jogo"), ("nenhum objeto", "nada na casa permite isso"),
+           ("sem id", "interação desconhecida")]
+_ultimo_evento_postado = {"n": None}
+
+
+def interacao_legivel(nome: str) -> str:
+    """'mixer_social_YellAT_targeted_mean' -> 'yell at'; 'shower_TakeShower' -> 'shower take shower'"""
+    nome = re.sub(r"^mixer_socials?_", "", str(nome or ""))
+    nome = re.split(r"_(?:targeted|group)", nome, flags=re.I)[0]
+    return re.sub(r"([a-z])([A-Z])", r"\1 \2", nome).replace("_", " ").lower().strip()
+
+
+def motivo_legivel(texto: str) -> str:
+    baixo = (texto or "").lower()
+    return next((pt for chave, pt in MOTIVOS if chave in baixo), "o jogo recusou")
+
+
+def formatar_evento(e: dict) -> str | None:
+    tipo = e.get("tipo")
+    if tipo == "acalmou":
+        return f"🛟 O mod acalmou <b>{html.escape(e['sim'])}</b> (emoção no nível máximo pode matar)"
+    if tipo != "acao" or e.get("estado") == "nada":
+        return None
+    sim, acao = html.escape(e["sim"]), e.get("acao", "")
+    alvo = html.escape(interacao_legivel(e.get("alvo")) if acao == "usar_objeto" else (e.get("alvo") or ""))
+    if e.get("ok"):
+        feito = html.escape(interacao_legivel(e.get("feito")))
+        if acao == "usar_objeto":
+            return f"✅ <b>{sim}</b> foi fazer: {feito}"
+        return f"✅ <b>{sim}</b> {VERBOS.get(acao, acao)} {alvo} <i>({feito})</i>"
+    return (f"❌ <b>{sim}</b> não conseguiu {INFINITIVOS.get(acao, acao)} {alvo}: "
+            f"{motivo_legivel(e.get('feito', ''))}")
+
+
+async def postar_jogo(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Posta no grupo o que o mod disse que aconteceu desde a última vez."""
+    estado = mundo.estado_do_jogo() or {}
+    eventos = estado.get("eventos", [])
+    if _ultimo_evento_postado["n"] is None:  # ao ligar: não reposta o que já passou
+        _ultimo_evento_postado["n"] = eventos[-1]["n"] if eventos else 0
+        return
+    novos = [e for e in eventos if e.get("n", 0) > _ultimo_evento_postado["n"]]
+    if not novos:
+        return
+    _ultimo_evento_postado["n"] = novos[-1]["n"]
+    linhas = [l for l in (formatar_evento(e) for e in novos) if l]
+    if linhas and chat_do_jogo and MOSTRAR_JOGO:
+        try:
+            await context.bot.send_message(chat_do_jogo, "🎮 <b>No jogo:</b>\n" + "\n".join(linhas),
+                                           parse_mode=ParseMode.HTML)
+        except TelegramError as e:
+            log.warning("Não consegui postar o que aconteceu no jogo: %s", e)
+
+
+_problema_avisado = {"texto": None}
+
+
+async def avisar_problema(context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Avisa no grupo quando as rodadas param e quando voltam."""
+    atual = motor.problema
+    if atual == _problema_avisado["texto"]:
+        return
+    antes, _problema_avisado["texto"] = _problema_avisado["texto"], atual
+    if atual:
+        texto = f"⏸️ <b>Os Sims pararam:</b> {html.escape(atual)}."
+    elif antes:
+        texto = "▶️ <b>Os Sims voltaram a agir.</b>"
+    else:
+        return
+    for chat in {c for c in (chat_do_jogo or GRUPO_ID, ADMIN_ID) if c}:
+        try:
+            await context.bot.send_message(chat, texto, parse_mode=ParseMode.HTML)
+        except TelegramError as e:
+            log.warning("Não consegui avisar sobre a parada: %s", e)
+
+
 async def rodada(context: ContextTypes.DEFAULT_TYPE) -> None:
-    decisoes = await motor.talvez_rodar()
+    try:
+        decisoes = await motor.talvez_rodar()
+    except Exception:  # nada pode matar o relógio das rodadas
+        log.exception("Erro na rodada")
+        decisoes = None
+    await avisar_problema(context)
     if not decisoes or not chat_do_jogo:
         return
     texto = "\n\n".join(formatar(d) for d in decisoes)
@@ -338,6 +440,8 @@ def main() -> None:
     app.job_queue.run_repeating(rodada, interval=RODADA_S, first=RODADA_S)
     # A fila de tarefas só começa depois que o bot já está recebendo mensagens.
     app.job_queue.run_once(avisar_inicio, when=1)
+    # O resultado no jogo sai alguns segundos depois do diário (o mod executa a cada 3 s).
+    app.job_queue.run_repeating(postar_jogo, interval=15, first=2)
     log.info("Bot no ar. Moradores: %s", ", ".join(s["nome"] for s in mundo.sims) or "nenhum (use /gerar)")
     if not ADMIN_ID:
         log.warning("ADMIN_ID vazio: ninguém consegue usar /gerar. Mande /id ao bot e preencha o .env.")

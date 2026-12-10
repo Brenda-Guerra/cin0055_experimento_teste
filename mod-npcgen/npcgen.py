@@ -6,7 +6,9 @@
 #
 # Console de cheats (Ctrl+Shift+C):
 #   npcgen.auto                    -> liga/desliga o modo automático (a cada 3 s:
-#                                     cria a casa nova se houver e executa as ações)
+#                                     cria a casa nova se houver e executa as ações).
+#                                     Ele liga SOZINHO quando o lote carrega; npcgen.auto
+#                                     desliga e ele fica desligado até digitar de novo.
 #   npcgen.criar                   -> cria agora os Sims da última casa gerada
 #   npcgen.limpar                  -> remove do lote e da família todos menos o Sim que você controla
 #   npcgen.executar                -> executa agora as ações novas do bot
@@ -21,6 +23,10 @@
 #   npcgen.catalogo                -> salva em catalogo.json TODAS as interações do jogo, com ID
 #   npcgen.mapear                  -> salva em opcoes.json o que os objetos do lote oferecem
 #                                     (o automático refaz ao trocar de lote e a cada minuto)
+#   npcgen.retratos                -> uma notificação com o rosto de cada morador (para o
+#                                     jogo gerar os retratos que a página mostra)
+#   npcgen.salvar                  -> salva o jogo (o mod faz isso sozinho depois de gerar, para
+#                                     o jogo gravar os retratos dos moradores novos)
 #   npcgen.jogo                    -> o que o /gerar vai saber do seu Sim e do lote (jogo.json)
 #   npcgen.lacos                   -> apresenta os moradores e (re)aplica as barras de
 #                                     amizade/romance do /gerar (o automático faz sozinho)
@@ -139,7 +145,13 @@ BUFF_FORA = ('debug', 'cheat', 'pregnan', 'death', 'dying', 'ghost', 'vampire', 
              'spellcaster', 'mermaid', 'alien', 'plantsim', 'servo', 'illness', 'sick', 'curse',
              'possess', 'woohoo', 'naked', 'nude', 'drunk', 'hangover', 'npc_', 'hidden')
 MAX_TENTATIVAS_TOM = 15
-MAX_MOODLETS = 5  # se o jogo não mostrar a emoção pedida, empilha até este tanto  # interações do tom testadas antes de cair no padrão da ação
+MAX_MOODLETS = 5  # se o jogo não mostrar a emoção pedida, empilha até este tanto
+# Emoções que MATAM no nível máximo (furioso, mortificado, histérico de rir,
+# exaustão). Nelas o mod nunca passa do nível 2, e o vigia derruba o nível 3.
+PERIGOSAS = ('irritado', 'envergonhado', 'brincalhao', 'energizado')
+CHAVES_PERIGO = ('enraged', 'furious', 'mortified', 'hysteri', 'overexert', 'deathby', 'death_by')
+DURACAO_HUMOR_S = 240  # o que o mod pôs some sozinho depois disto (4 min reais)
+DESLIGAR_MORTE = True  # ao ligar o automático, roda o cheat death.toggle false  # interações do tom testadas antes de cair no padrão da ação
 
 # Tom de conversa do bot -> PALAVRAS do nome dos mixers sociais do jogo.
 # O nome é quebrado em palavras (mixer_social_ComplainAboutProblems_targeted_friendly
@@ -262,11 +274,80 @@ def _ler_json(caminho, padrao):
         return padrao
 
 
+def _ids_criados():
+    casa = _ler_json(ARQ_CASA, {}) or {}
+    ids = set(_ler_json(ARQ_CRIADOS, {}).get('ids', []))
+    return ids | {f['sim_id'] for f in casa.get('sims', []) if f.get('existente') and f.get('sim_id')}
+
+
+# ---------- caixas de tarefa do emprego: respondidas sozinhas ----------
+#
+# Ao entrar em certas carreiras (Influenciador de Estilo, por exemplo) o jogo
+# abre na hora uma caixa "Tarefa de Trabalho: ... aceitar a tarefa? OK /
+# Cancelar". Ela escurece a tela (os retratos recortados da barra saem
+# escuros) e trava o jogo até alguém clicar. Para os Sims que o mod criou, o
+# mod responde OK sozinho. Só caixas com OK/Cancelar, de um Sim do mod e
+# abertas pelo código de carreiras do jogo; qualquer outra aparece normal.
+# AUTO_TAREFAS = False desliga.
+
+AUTO_TAREFAS = True
+
+
+def _aberta_por_carreira():
+    import sys
+    f = sys._getframe(2)
+    for _ in range(30):
+        if f is None:
+            return False
+        if 'career' in f.f_code.co_filename.lower():
+            return True
+        f = f.f_back
+    return False
+
+
+def _instalar_auto_tarefas():
+    try:
+        from ui.ui_dialog import ButtonType, UiDialogOkCancel
+    except Exception:
+        _log('auto tarefas: não achei UiDialogOkCancel\n' + traceback.format_exc())
+        return
+    original = UiDialogOkCancel.show_dialog
+    if getattr(original, '_npcgen', False):
+        return
+
+    def show_dialog(self, *args, **kwargs):
+        try:
+            if AUTO_TAREFAS and _aberta_por_carreira():
+                dono = getattr(self, 'owner', None)
+                sim_id = getattr(dono, 'sim_id', None)
+                if sim_id is not None and sim_id in _ids_criados():
+                    self.respond(ButtonType.DIALOG_RESPONSE_OK)
+                    _log('auto tarefas: OK respondido sozinho para {}'.format(getattr(dono, 'first_name', sim_id)))
+                    return
+        except Exception:
+            _log('auto tarefas: não consegui responder, mostrando a caixa\n' + traceback.format_exc())
+        return original(self, *args, **kwargs)
+    show_dialog._npcgen = True
+    UiDialogOkCancel.show_dialog = show_dialog
+
+
+_instalar_auto_tarefas()
+
+
 def _escrever_json(caminho, dados):
+    """Grava de uma vez. No Windows, se o bot estiver lendo o arquivo naquele
+    instante a troca falha: tenta de novo algumas vezes."""
     tmp = caminho + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f:
         json.dump(dados, f, ensure_ascii=False)
-    os.replace(tmp, caminho)
+    for tentativa in range(5):
+        try:
+            os.replace(tmp, caminho)
+            return
+        except PermissionError:
+            if tentativa == 4:
+                raise
+            time.sleep(0.05)
 
 
 def _sims_no_lote():
@@ -499,6 +580,7 @@ def _fazer_objeto(sim, nome_ou_id):
 
 _BUFFS = {}         # emoção -> todos os moodlets candidatos
 _HUMOR_POSTO = {}   # sim_id -> moodlets que o mod pôs (são trocados na próxima emoção)
+_HUMOR_DESDE = {}   # sim_id -> quando o mod pôs (para expirar)
 
 
 def _candidatos_humor(emocao):
@@ -590,12 +672,14 @@ def _aplicar_humor(info, emocao, intensidade=1, motivo=''):
     candidatos = _ordenar_humor(emocao, motivo)
     if not candidatos:
         return 'falhou', 'nenhum moodlet de {} achado'.format(emocao)
-    for anterior in _HUMOR_POSTO.pop(info.sim_id, []):
-        _tirar_buff(info, anterior)
+    _limpar_humor(info)
     try:
         quantos = min(max(int(intensidade or 1), 1), 3)
     except (TypeError, ValueError):
         quantos = 1
+    perigosa = emocao in PERIGOSAS
+    if perigosa:
+        quantos = min(quantos, 2)
     postos = []
     restantes = list(candidatos)
 
@@ -604,6 +688,10 @@ def _aplicar_humor(info, emocao, intensidade=1, motivo=''):
             buff = restantes.pop(0)
             try:
                 if _por_buff(info, buff) and _tem_buff(info, buff):
+                    if perigosa and _intensidade(info) >= 3:
+                        _tirar_buff(info, buff)  # passaria do nível seguro
+                        restantes[:] = []
+                        return False
                     postos.append(buff)
                     return True
                 _log('humor {}: {} não ficou no Sim'.format(emocao, buff.__name__))
@@ -615,15 +703,95 @@ def _aplicar_humor(info, emocao, intensidade=1, motivo=''):
         pass
     # Confere o que o jogo mostra: outro humor forte (tensão das fofocas...)
     # pode estar ganhando. Aí empilha mais moodlets da emoção pedida.
-    while postos and not _humor_bate(info, emocao) and len(postos) < MAX_MOODLETS and por_mais_um():
+    while (postos and not _humor_bate(info, emocao) and len(postos) < MAX_MOODLETS
+           and not (perigosa and _intensidade(info) >= 2) and por_mais_um()):
         pass
     if not postos:
         return 'falhou', 'o jogo recusou os moodlets de {}'.format(emocao)
     _HUMOR_POSTO[info.sim_id] = postos
+    _HUMOR_DESDE[info.sim_id] = time.time()
     nomes = ', '.join(b.__name__ for b in postos)
     if not _humor_bate(info, emocao):
         return 'fraco', '{} x{} ({}), mas o jogo mostra {}'.format(emocao, len(postos), nomes, _humor_atual(info))
     return 'ok', '{} x{} ({})'.format(emocao, len(postos), nomes)
+
+
+def _limpar_humor(info):
+    """Tira o que o mod pôs neste Sim (a cada novo comando, e quando expira)."""
+    for anterior in _HUMOR_POSTO.pop(info.sim_id, []):
+        _tirar_buff(info, anterior)
+    _HUMOR_DESDE.pop(info.sim_id, None)
+
+
+def _intensidade(info):
+    try:
+        return int(info.get_mood_intensity() or 0)
+    except Exception:
+        return 0
+
+
+def _em_perigo(info):
+    """Humor perigoso no nível máximo, ou moodlet de contagem para a morte."""
+    humor = _humor_atual(info).lower()
+    perigoso = any(c in humor for e in PERIGOSAS for c in EMOCOES_JOGO[e])
+    if perigoso and _intensidade(info) >= 3:
+        return True
+    try:
+        for b in list(info.Buffs):
+            nome = getattr(b, 'buff_type', type(b)).__name__.lower()
+            if any(c in nome for c in CHAVES_PERIGO):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def _acalmar(info):
+    """Derruba o humor perigoso: tira o que o mod pôs e, se não bastar, os
+    moodlets mais fortes daquele humor (do próprio jogo), até sair do perigo."""
+    _limpar_humor(info)
+    for _ in range(6):
+        if not _em_perigo(info):
+            return True
+        try:
+            humor = info.get_mood()
+            candidatos = [(getattr(b, 'mood_weight', 0) or 0, getattr(b, 'buff_type', type(b)))
+                          for b in list(info.Buffs)
+                          if getattr(b, 'mood_type', None) is humor
+                          or any(c in getattr(b, 'buff_type', type(b)).__name__.lower() for c in CHAVES_PERIGO)]
+        except Exception:
+            return False
+        if not candidatos:
+            return False
+        candidatos.sort(key=lambda pb: -pb[0])
+        _tirar_buff(info, candidatos[0][1])
+    return not _em_perigo(info)
+
+
+def vigiar_humores():
+    """A cada volta: expira as emoções que o mod pôs e acalma quem está no
+    nível que mata (2 Sims morreram de raiva no teste de 05/11)."""
+    agora = time.time()
+    for info, sim in _sims_no_lote().values():
+        desde = _HUMOR_DESDE.get(info.sim_id)
+        if desde is not None and agora - desde > DURACAO_HUMOR_S:
+            _limpar_humor(info)
+        if _em_perigo(info):
+            humor = _humor_atual(info)
+            ok = _acalmar(info)
+            _log('vigia: {} estava em perigo ({}); acalmado={}'.format(info.first_name, humor, ok))
+            _evento('O mod acalmou {} ({} no nível máximo pode matar)'.format(info.first_name, humor),
+                    tipo='acalmou', sim=info.first_name)
+
+
+def _desligar_morte(connection):
+    if not DESLIGAR_MORTE:
+        return
+    try:
+        sims4.commands.execute('death.toggle false', connection)
+        _log('death.toggle false executado')
+    except Exception:
+        _log('death.toggle\n' + traceback.format_exc())
 
 
 def _humor_atual(info):
@@ -712,6 +880,10 @@ def _candidatas(acao, tom, motivo=''):
 
 
 _PENDENTES = []  # ações esperando a conversa começar
+_ADIADOS = []    # ações de quem vai ser procurado por alguém nesta rodada
+SOCIAIS = ('conversar', 'elogiar', 'discutir', 'fofocar', 'flertar', 'abracar',
+           'pedir_desculpas', 'contar_piada')
+MAX_ADIAMENTO = 12  # voltas (~36 s): depois disso a ação adiada roda de qualquer jeito
 
 
 def _fazer_acao(sim, acao, alvo_sim, nome, alvo_nome, pode_iniciar_conversa=True, tom=None, motivo=''):
@@ -779,6 +951,10 @@ def _processar_pendentes(output):
             continue
         estado, msg = _fazer_acao(par[0][1], p['acao'], par[1][1], p['sim'], p['alvo'],
                                   pode_iniciar_conversa=False, tom=p.get('tom'), motivo=p.get('motivo', ''))
+        if estado == 'esperando' and p['voltas'] == MAX_ESPERA_CONVERSA // 2:
+            # Metade da espera e nada: o outro também puxa conversa.
+            ok, msg_volta = _empurrar_super(par[1][1], _interacao(CONVERSA), par[0][1])
+            _log('pendente {} {}: {} também chamou para conversar ({})'.format(p['sim'], p['acao'], p['alvo'], ok))
         if estado == 'esperando' and p['voltas'] < MAX_ESPERA_CONVERSA:
             continue
         _PENDENTES.remove(p)
@@ -816,7 +992,7 @@ def cmd_tracos(_connection=None):
 
 @sims4.commands.Command('npcgen.auto', command_type=sims4.commands.CommandType.Live)
 def cmd_auto(_connection=None):
-    _rodar(_connection, alternar_auto)
+    _rodar(_connection, alternar_auto, _connection)
 
 
 @sims4.commands.Command('npcgen.veraspiracao', command_type=sims4.commands.CommandType.Live)
@@ -873,6 +1049,16 @@ def cmd_humor(emocao: str = None, nome: str = None, intensidade: str = '1', moti
 @sims4.commands.Command('npcgen.tons', command_type=sims4.commands.CommandType.Live)
 def cmd_tons(tom: str = None, _connection=None):
     _rodar(_connection, tons, tom)
+
+
+@sims4.commands.Command('npcgen.salvar', command_type=sims4.commands.CommandType.Live)
+def cmd_salvar(_connection=None):
+    _rodar(_connection, salvar_jogo)
+
+
+@sims4.commands.Command('npcgen.retratos', command_type=sims4.commands.CommandType.Live)
+def cmd_retratos(_connection=None):
+    _rodar(_connection, retratos)
 
 
 @sims4.commands.Command('npcgen.jogo', command_type=sims4.commands.CommandType.Live)
@@ -1132,6 +1318,7 @@ def executar(output, silencioso=False):
         return
 
     _processar_pendentes(output)
+    _processar_adiados(output)
 
     ultimo = estado.get('ultimo', 0)
     novos = [c for c in comandos if c['id'] > ultimo]
@@ -1140,17 +1327,60 @@ def executar(output, silencioso=False):
             output('npcgen: nada novo.')
         return
 
+    # Quem vai ser procurado por alguém nesta rodada espera a conversa
+    # acontecer antes de ir fazer outra coisa (antes, um ia dormir enquanto
+    # o outro vinha conversar, e os dois ficavam parados).
+    procurado_por = {}
+    for c in novos:
+        if c['acao'] in SOCIAIS and c.get('alvo'):
+            procurado_por.setdefault(c['alvo'].lower(), set()).add(c['sim'].lower())
+
     sims = _sims_no_lote()
     for c in novos:
         ultimo = c['id']
+        quem = procurado_por.get(c['sim'].lower(), set())
+        # Só espera quem ia SAIR de perto (dormir, banho, objeto). Ação social
+        # segue na hora: senão, em ciclos (A->B, B->C, C->A), ninguém agia.
+        if quem and c['acao'] not in SOCIAIS:
+            _executar_um(c, sims, output, so_humor=True)
+            _ADIADOS.append({'c': c, 'voltas': 0, 'esperando': quem})
+            _log('#{} {} adiado: vai ser procurado por {}'.format(c['id'], c['sim'], ', '.join(quem)))
+            continue
+        _executar_um(c, sims, output)
+
+    _escrever_json(ARQ_EXECUTADO, {'ultimo': ultimo})
+
+
+def _processar_adiados(output):
+    """Roda as ações adiadas quando a conversa com quem procurava terminou
+    (ou começou e já rendeu), ou depois de MAX_ADIAMENTO voltas."""
+    if not _ADIADOS:
+        return
+    sims = _sims_no_lote()
+    for a in list(_ADIADOS):
+        a['voltas'] += 1
+        nome = a['c']['sim'].lower()
+        ainda = any(p['alvo'].lower() == nome and p['sim'].lower() in a['esperando'] for p in _PENDENTES)
+        if (ainda or a['voltas'] < 3) and a['voltas'] < MAX_ADIAMENTO:
+            continue
+        _ADIADOS.remove(a)
+        _executar_um(a['c'], sims, output, so_acao=True)
+
+
+def _executar_um(c, sims, output, so_humor=False, so_acao=False):
+    """Um comando do bot: limpa a emoção anterior, põe a nova, e faz a ação."""
+    if True:
         nome, acao, alvo = c['sim'], c['acao'], c.get('alvo')
         linha = '#{} {} -> {}{}'.format(c['id'], nome, acao, ' -> ' + alvo if alvo else '')
         if nome.lower() not in sims or (alvo and alvo.lower() not in sims):
             output(linha + '  (Sim fora do lote)')
-            continue
+            _evento_resultado(nome, acao, alvo, c.get('tom'), 'falhou', 'Sim fora do lote')
+            return
         info, sim = sims[nome.lower()]
         alvo_sim = sims[alvo.lower()][1] if alvo else None
-        if c.get('humor'):
+        if not so_acao:
+            _limpar_humor(info)  # cada comando novo começa sem a emoção anterior do mod
+        if c.get('humor') and not so_acao:
             try:
                 estado_humor, msg_humor = _aplicar_humor(info, c['humor'], c.get('intensidade', 1),
                                                          c.get('motivo', ''))
@@ -1166,6 +1396,8 @@ def executar(output, silencioso=False):
                 _evento('{} deveria ficar {}, mas no jogo o humor dele continua {}'.format(
                     nome, c['humor'], _humor_atual(info)))
             _log('#{} {} humor: {} {}'.format(c['id'], nome, estado_humor, msg_humor))
+        if so_humor:
+            return
         if c.get('tom'):
             linha += ' (tom {})'.format(c['tom'])
         try:
@@ -1185,7 +1417,7 @@ def executar(output, silencioso=False):
                               c.get('tom'), estado_acao, msg)
         _log('{} {}: {}'.format(linha, estado_acao, msg))
 
-    _escrever_json(ARQ_EXECUTADO, {'ultimo': ultimo})
+
 
 
 # ---------- o que está acontecendo no jogo (troca/estado.json) ----------
@@ -1210,11 +1442,11 @@ _EVENTOS = []
 _ANTES = {}
 
 
-def _evento(texto):
+def _evento(texto, **extra):
     n = int(time.time() * 1000)
     if _EVENTOS and n <= _EVENTOS[-1]['n']:
         n = _EVENTOS[-1]['n'] + 1
-    _EVENTOS.append({'n': n, 't': int(time.time()), 'texto': texto})
+    _EVENTOS.append(dict({'n': n, 't': int(time.time()), 'texto': texto}, **extra))
     del _EVENTOS[:-MAX_EVENTOS]
 
 
@@ -1229,7 +1461,8 @@ def _evento_resultado(nome, acao, alvo, tom, estado, msg):
         texto = '{} -> {}{}: não fez nada no jogo'.format(nome, acao, alvo_txt)
     else:
         texto = '{} -> {}{}{}: NÃO CONSEGUIU ({})'.format(nome, acao, alvo_txt, tom_txt, feito[:120])
-    _evento(texto)
+    _evento(texto, tipo='acao', sim=nome, acao=acao, alvo=str(alvo or ''), ok=(estado == 'ok'),
+            feito=feito[:160], estado=estado)
 
 
 def _nome_de(obj):
@@ -1512,6 +1745,17 @@ def descrever_jogo(output=None):
     client = services.client_manager().get_first_client()
     ativo = client.active_sim if client is not None else None
     dados = {'t': int(time.time()), 'lote': _info_lote()}
+    try:  # números dos moradores (para achar os retratos que o jogo gera)
+        dados['moradores'] = [{'nome': n, 'sim_id': i.sim_id} for n, i in _moradores_infos()[1].items()]
+    except Exception:
+        pass
+    try:  # a família na ordem do jogo, com a idade (a barra do modo ao vivo vai do mais velho ao mais novo)
+        if ativo is not None:
+            dados['barra'] = [{'nome': i.first_name, 'sim_id': i.sim_id,
+                               'idade': IDADES_JOGO.get(str(getattr(i, 'age', '')).upper().split('.')[-1], '')}
+                              for i in ativo.household.sim_info_gen()]
+    except Exception:
+        pass
     if ativo is not None:
         dados['sim_ativo'] = _ficha_do_sim(ativo.sim_info)
         try:
@@ -1530,6 +1774,142 @@ def descrever_jogo(output=None):
         if l.get('caracteristicas'):
             output('Características: ' + ', '.join(l['caracteristicas']))
         output('Tem: ' + ', '.join('{} {}'.format(n, k) for k, n in sorted(l.get('tem', {}).items())))
+
+
+# ---------- fotos dos moradores para a página da turma ----------
+#
+# O servidor pede (fotos_pedido.json); o mod aponta a câmera para um Sim por
+# vez e avisa (foto.json); o servidor tira um print da tela, recorta e
+# responde (foto_ok.json); o mod passa para o próximo.
+
+ARQ_FOTOS_PEDIDO = os.path.join(PASTA_TROCA, 'fotos_pedido.json')
+ARQ_FOTO = os.path.join(PASTA_TROCA, 'foto.json')
+ARQ_FOTO_OK = os.path.join(PASTA_TROCA, 'foto_ok.json')
+FOTO_ESPERA_MAX = 25    # segundos esperando um Sim recém-criado aparecer no lote
+FOTO_ESPERA_PRINT = 75  # segundos esperando o print (o servidor espera até 60 s o jogo voltar para a frente)
+_FOTO = {'pedido': None, 'fila': [], 'atual': None, 'seq': 0, 'desde': 0.0, 'feito': None}
+
+
+def _focar(sim):
+    """Centraliza a câmera no Sim (sem seguir)."""
+    import camera
+    tentativas = (lambda: camera.focus_on_sim(sim=sim, follow=False),
+                  lambda: camera.focus_on_sim(sim, False),
+                  lambda: camera.focus_on_object(sim))
+    for f in tentativas:
+        try:
+            f()
+            return True
+        except Exception:
+            continue
+    _log('câmera: não consegui focar {}\n{}'.format(_nome_de(sim), traceback.format_exc()))
+    return False
+
+
+def fotos():
+    """Uma etapa da sessão de fotos por volta do automático."""
+    pedido = _ler_json(ARQ_FOTOS_PEDIDO, {}) or {}
+    if _FOTO['feito'] is None:  # ao abrir o jogo: o que já foi terminado antes não se repete
+        anterior = _ler_json(ARQ_FOTO, {}) or {}
+        _FOTO['feito'] = anterior.get('pedido') if anterior.get('fim') else ''
+        _FOTO['seq'] = anterior.get('seq', 0)
+    if pedido.get('id') and pedido['id'] not in (_FOTO['pedido'], _FOTO['feito']):
+        _FOTO.update(pedido=pedido['id'], fila=list(pedido.get('sims', [])), atual=None, desde=time.time())
+        _log('fotos: pedido {} ({})'.format(pedido['id'], ', '.join(_FOTO['fila'])))
+    if _FOTO['pedido'] is None:
+        return
+    agora = time.time()
+    if _FOTO['atual'] is not None:
+        ok = _ler_json(ARQ_FOTO_OK, {}) or {}
+        if ok.get('pedido') == _FOTO['pedido'] and ok.get('seq') == _FOTO['seq']:
+            _FOTO['atual'] = None
+        elif agora - _FOTO['desde'] > FOTO_ESPERA_PRINT:
+            _log('fotos: o print de {} não chegou; seguindo'.format(_FOTO['atual']))
+            _FOTO['atual'] = None
+        else:
+            return
+    sims = _sims_no_lote()
+    while _FOTO['fila']:
+        # Primeiro quem já está no lote; quem ainda está chegando fica para depois.
+        presentes = [n for n in _FOTO['fila']
+                     if sims.get(n.lower()) is not None and sims[n.lower()][1] is not None]
+        if not presentes:
+            if agora - _FOTO['desde'] > FOTO_ESPERA_MAX:  # nunca apareceram no lote
+                _log('fotos: {} não estão no lote; pulando'.format(', '.join(_FOTO['fila'])))
+                _FOTO['fila'] = []
+                break
+            return  # Sims recém-criados ainda chegando
+        nome = presentes[0]
+        par = sims[nome.lower()]
+        _FOTO['fila'].remove(nome)
+        if _focar(par[1]):
+            _FOTO['seq'] += 1
+            _FOTO['atual'], _FOTO['desde'] = nome, agora
+            _escrever_json(ARQ_FOTO, {'pedido': _FOTO['pedido'], 'seq': _FOTO['seq'], 'sim': nome, 't': agora})
+            return
+    _escrever_json(ARQ_FOTO, {'pedido': _FOTO['pedido'], 'seq': _FOTO['seq'] + 1, 'fim': True, 't': agora})
+    _log('fotos: pedido {} terminado'.format(_FOTO['pedido']))
+    _FOTO['feito'], _FOTO['pedido'] = _FOTO['pedido'], None
+    _FOTO['seq'] += 1
+
+
+# ---------- retratos: fazer o jogo desenhar o rosto de cada morador ----------
+#
+# A página usa os retratos que o próprio jogo gera (localthumbcache.package).
+# O jogo só gera o retrato de um Sim quando precisa mostrá-lo; uma
+# notificação com o rosto dele resolve.
+
+def _notificar(sim_info, titulo, texto):
+    from ui.ui_dialog_notification import UiDialogNotification
+    from sims4.localization import LocalizationHelperTuning
+    from distributor.shared_messages import IconInfoData
+    aviso = UiDialogNotification.TunableFactory().default(
+        sim_info,
+        text=lambda *a, **k: LocalizationHelperTuning.get_raw_text(texto),
+        title=lambda *a, **k: LocalizationHelperTuning.get_raw_text(titulo))
+    aviso.show_dialog(icon_override=IconInfoData(obj_instance=sim_info))
+
+
+# O jogo só grava os retratos dos Sims novos no arquivo ao salvar (visto em
+# 09/11). Então, depois de gerar a família, o mod salva sozinho, no mesmo
+# espaço de salvamento em uso (igual ao "Salvar" do menu).
+# Testado no jogo: salvar NÃO grava os retratos novos no disco (só fechar o jogo grava).
+# Por isso o mod não salva mais sozinho; npcgen.salvar continua disponível no console.
+SALVAR_PARA_RETRATOS = False
+ESPERA_ANTES_DE_SALVAR = 12  # segundos: tempo para as notificações desenharem os retratos
+_SALVAR = {'em': None}
+
+
+def salvar_jogo(output=None):
+    """Salva o jogo no espaço de salvamento atual."""
+    from services.persistence_service import SaveGameData
+    ps = services.get_persistence_service()
+    slot = ps.get_save_slot_proto_buff()
+    dados = SaveGameData(slot.slot_id, slot.slot_name, True, None)
+    ps.save_using(ps.save_game_gen, dados, send_save_message=True, check_cooldown=False)
+    _log('jogo salvo (espaço {}, "{}") para gravar os retratos'.format(slot.slot_id, slot.slot_name))
+    if output is not None:
+        output('npcgen: jogo salvo ("{}").'.format(slot.slot_name))
+
+
+def _talvez_salvar():
+    if _SALVAR['em'] is not None and time.time() >= _SALVAR['em']:
+        _SALVAR['em'] = None
+        salvar_jogo()
+
+
+def retratos(output=None):
+    """Uma notificação por morador, para o jogo gerar o retrato de cada um."""
+    _, infos = _moradores_infos()
+    feitos = []
+    for nome, info in sorted(infos.items()):
+        try:
+            _notificar(info, nome, 'Mora nesta casa.')
+            feitos.append(nome)
+        except Exception:
+            _log('notificação de {}\n{}'.format(nome, traceback.format_exc()))
+    if output is not None:
+        output('npcgen: retratos pedidos ao jogo: {}'.format(', '.join(feitos) or 'nenhum'))
 
 
 # ---------- laços entre os moradores (barras de amizade e romance) ----------
@@ -2004,10 +2384,17 @@ def _aplicar_emprego(info, rotulo):
         return
     try:
         rastreador = info.career_tracker
-        try:
-            rastreador.add_career(carreira(info), show_confirmation_dialog=False)
-        except TypeError:
-            rastreador.add_career(carreira(info))
+        # show_join_msg=False: sem a janela "entrou no emprego", que escurece a
+        # tela e estraga os retratos recortados da barra da família.
+        for extras in ({'show_confirmation_dialog': False, 'show_join_msg': False},
+                       {'show_join_msg': False}, {'show_confirmation_dialog': False}, {}):
+            try:
+                rastreador.add_career(carreira(info), **extras)
+                break
+            except TypeError:
+                continue
+        else:
+            _log('emprego {} {}: add_career não aceitou nenhum jeito'.format(info.first_name, rotulo))
     except Exception:
         _log('emprego {} {}\n{}'.format(info.first_name, rotulo, traceback.format_exc()))
 
@@ -2042,6 +2429,10 @@ def _instanciar(criadores, household, client, posicao):
             SimSpawner.spawn_sim(info, sim_position=posicao)
 
 
+# Ao gerar, só o Sim que você controla fica na família; todos os outros saem.
+SO_O_SEU_SIM_FICA = True
+
+
 def criar(output, forcar=False):
     """Cria na casa do Sim ativo os Sims de troca/casa.json, tirando os da
     casa anterior. A aparência fica por conta do sorteio do jogo."""
@@ -2062,6 +2453,11 @@ def criar(output, forcar=False):
 
     # Remove os da casa anterior e qualquer outro que o mod já tenha criado.
     anteriores = set(estado.get('ids', [])) | set(estado.get('historico', []))
+    if SO_O_SEU_SIM_FICA:
+        # A família nova é o seu Sim + os gerados. Quem mais estiver na família
+        # sai também: são Sims de casas antigas que o mod perdeu de vista (por
+        # exemplo, ao reabrir um jogo salvo antes de eles serem removidos).
+        anteriores |= set(info.sim_id for info in household.sim_info_gen())
     anteriores.discard(ativo.sim_info.sim_id)
     _remover(sorted(anteriores), household, output)
     _passo('varrer', _varrer, output)  # se a limpeza falhar, a casa nova chega mesmo assim
@@ -2121,6 +2517,10 @@ def criar(output, forcar=False):
                                  'removidos': _ler_json(ARQ_CRIADOS, {}).get('removidos', [])})
     _log('casa {} criada: {}'.format(casa.get('id'), [f['nome'] for f in fichas]))
     _passo('lacos', lacos, output)  # apresenta todos e põe as barras de amizade/romance
+    _passo('retratos', retratos)     # o jogo desenha o rosto de cada um (a página usa)
+    if SALVAR_PARA_RETRATOS:
+        _SALVAR['em'] = time.time() + ESPERA_ANTES_DE_SALVAR  # e grava no arquivo ao salvar
+    _passo('jogo', descrever_jogo)   # números dos moradores novos já, para o servidor achar os retratos
 
 
 # ---------- modo automático ----------
@@ -2163,18 +2563,114 @@ def _tique(_handle=None):
         _LACOS_PENDENTES['casa'] = None
         _passo('lacos', lacos)
     _passo('executar', executar, _log, silencioso=True)
+    _passo('vigiar', vigiar_humores)
+    _passo('fotos', fotos)
+    _passo('salvar', _talvez_salvar)
     _passo('observar', observar)
 
 
-def alternar_auto(output):
+# O automático liga sozinho sempre que um lote termina de carregar (abrir o
+# jogo, trocar de lote). npcgen.auto desliga, e a escolha fica guardada em
+# troca/config.json: continua desligado nos próximos carregamentos (e depois
+# de reabrir o jogo) até alguém digitar npcgen.auto de novo.
+AUTO_AO_CARREGAR = True
+ARQ_CONFIG = os.path.join(PASTA_TROCA, 'config.json')
+
+
+def _auto_desligado_pelo_usuario():
+    return _ler_json(ARQ_CONFIG, {}).get('auto') is False
+
+
+def _guardar_escolha_auto(ligado):
+    config = _ler_json(ARQ_CONFIG, {})
+    config['auto'] = bool(ligado)
+    _escrever_json(ARQ_CONFIG, config)
+
+
+def _parar_alarme():
+    global _ALARME
+    if _ALARME is not None:
+        try:
+            import alarms
+            alarms.cancel_alarm(_ALARME)
+        except Exception:  # alarme de um lote que já foi descarregado
+            pass
+    _ALARME = None
+
+
+def _ligar_auto(connection=None):
     global _ALARME
     import alarms
     import clock
-    if _ALARME is not None:
-        alarms.cancel_alarm(_ALARME)
-        _ALARME = None
-        output('npcgen: automático DESLIGADO.')
-        return
+    _parar_alarme()
     _VOLTAS['n'], _VOLTAS['lote'] = 0, None  # a 1ª volta refaz o catálogo e o mapa do lote
     _ALARME = alarms.add_alarm_real_time(_DONO, clock.interval_in_real_seconds(3), _tique, repeating=True)
-    output('npcgen: automático LIGADO (a cada 3 s). Digite npcgen.auto de novo para desligar.')
+    _desligar_morte(connection)
+
+
+def alternar_auto(output, connection=None):
+    if _ALARME is not None:
+        _parar_alarme()
+        _guardar_escolha_auto(False)
+        output('npcgen: automático DESLIGADO. Ele fica desligado, mesmo ao reabrir o jogo, '
+               'até você digitar npcgen.auto de novo.')
+        return
+    _ligar_auto(connection)
+    _guardar_escolha_auto(True)
+    output('npcgen: automático LIGADO (a cada 3 s). Ele liga sozinho ao abrir o jogo; '
+           'digite npcgen.auto para desligar.')
+    if DESLIGAR_MORTE:
+        output('npcgen: morte desligada neste jogo (death.toggle false), para nenhum Sim morrer no teste.')
+
+
+def _conexao():
+    try:
+        cliente = services.client_manager().get_first_client()
+        return cliente.id if cliente is not None else None
+    except Exception:
+        return None
+
+
+def _ao_carregar_lote():
+    """Chamado quando a tela de carregamento de um lote termina."""
+    if not AUTO_AO_CARREGAR:
+        return
+    if _auto_desligado_pelo_usuario():
+        _parar_alarme()
+        _log('lote carregado; automático continua desligado (npcgen.auto liga)')
+        return
+    _ligar_auto(_conexao())
+    _log('lote carregado; automático ligado sozinho')
+    try:
+        info = services.active_sim_info()
+        if info is not None:
+            _notificar(info, 'npcgen ligado',
+                       'O automático já está rodando. Para desligar, digite npcgen.auto no console (Ctrl+Shift+C).')
+    except Exception:
+        _log('aviso de ligado\n' + traceback.format_exc())
+
+
+def _instalar_gancho_de_carregamento():
+    """Envolve Zone.on_loading_screen_animation_finished (fim da tela de
+    carregamento de um lote) para ligar o automático sozinho."""
+    try:
+        from zone import Zone
+        original = Zone.on_loading_screen_animation_finished
+        if getattr(original, '_npcgen', False):  # o script foi recarregado
+            original = original._original
+
+        def ao_terminar_carregamento(self, *args, **kwargs):
+            resultado = original(self, *args, **kwargs)
+            try:
+                _ao_carregar_lote()
+            except Exception:
+                _log('ligar ao carregar\n' + traceback.format_exc())
+            return resultado
+        ao_terminar_carregamento._npcgen = True
+        ao_terminar_carregamento._original = original
+        Zone.on_loading_screen_animation_finished = ao_terminar_carregamento
+    except Exception:
+        _log('gancho de carregamento\n' + traceback.format_exc())
+
+
+_instalar_gancho_de_carregamento()

@@ -81,8 +81,12 @@ Para CADA morador, decida a próxima ação dele no jogo:
   Quem recebeu mensagem quase sempre muda de humor por causa dela: ouviu
   que alguém o odeia -> irritado, triste, tenso ou confuso, conforme os
   traços; recebeu um elogio -> feliz ou confiante. Os outros mudam quando
-  algo acontece com eles (uma briga, uma fofoca, um elogio). Use "" se o
-  humor dele não mudou.
+  algo acontece com eles (uma briga, uma fofoca, um elogio).
+  A emoção vale SÓ para esta rodada: a cada rodada o jogo apaga a emoção
+  anterior. Para ele continuar irritado, repita o humor; "" = a emoção
+  passou e ele volta ao normal. Emoções mudam e esfriam: depois de um pico
+  (intensidade 3), a raiva tende a baixar ou virar outra coisa (tristeza,
+  arrependimento, cansaço). Ninguém fica furioso rodada após rodada.
 - intensidade: do humor, 1 (leve), 2 (forte) ou 3 (muito forte). O jogo
   mostra a diferença. Sem humor, 0.
 - motivo_humor: 2 a 4 palavras EM INGLÊS dizendo a causa do humor, para o
@@ -94,6 +98,10 @@ Para CADA morador, decida a próxima ação dele no jogo:
   satisfação irritado -> irritado ou maldoso; magoado -> triste; aprontando
   -> travesso; perdeu a cabeça -> furioso (gritar, jogar bebida, brigar).
   Conversa neutra -> amigavel. Nas outras ações, "".
+- Quem vai ser procurado por alguém nesta rodada (alvo de conversar,
+  discutir, abraçar...) não sai para dormir, tomar banho ou outra atividade
+  sozinho: reage a quem veio falar com ele (responde, discute de volta,
+  ignora). Senão um vai falar com o outro e os dois ficam parados.
 - TODO morador faz algo ATIVO em TODA rodada. Ficar parado não existe: quem
   quer se isolar usa algo da casa que combine com o que sente (ler, tomar
   banho, jogar no computador, dormir, se olhar no espelho...).
@@ -433,6 +441,11 @@ def validar(mundo: Mundo, decisoes: list[Decisao]) -> list[Decisao]:
 
 
 ESPERA_MAX_S = 45  # se um modelo não responder nisso, passa para o próximo
+# Com IA de reserva configurada (GROQ_API_KEY...):
+ESPERA_COM_RESERVA_S = 15    # cada modelo do Gemini tem até isso para responder
+PRAZO_GEMINI_S = 25          # o Gemini todo tem até isso; depois vai para a reserva
+MAX_MODELOS_COM_RESERVA = 3  # no máximo estes modelos do Gemini por pedido
+GEMINI_DE_LADO_S = 300       # depois que o Gemini inteiro falha, vai direto à reserva por este tempo
 
 # Erros que dizem "este modelo não dá agora", e não "o pedido está errado":
 # nesses casos o bot tenta o próximo modelo da lista.
@@ -444,7 +457,8 @@ DESCANSO_S = 90  # um modelo sobrecarregado fica de lado por este tempo
 # Se não der para perguntar ao Google quais modelos existem.
 MODELOS_PADRAO = ["gemini-flash-lite-latest", "gemini-flash-latest",
                   "gemini-2.5-flash-lite", "gemini-2.5-flash"]
-FORA_DA_LISTA = ("image", "tts", "audio", "live", "embedding", "vision", "computer", "robotics", "gemma", "learnlm")
+FORA_DA_LISTA = ("image", "tts", "audio", "live", "embedding", "vision", "computer", "robotics", "gemma", "learnlm",
+                 "transcribe", "banana", "veo", "imagen", "lyria", "research", "native")
 
 
 def ordenar_modelos(nomes: list[str]) -> list[str]:
@@ -480,12 +494,27 @@ class Cerebro:
 
         self._errors = errors
         self._types = types
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(api_key=api_key) if api_key else None  # sem chave: só as outras IAs
         self.modelo = modelo            # o preferido, sempre tentado primeiro
         self.reservas = reservas        # None = descobre sozinho na 1ª vez
         self.temperatura = temperatura
         self._descanso: dict[str, float] = {}   # modelo -> até quando fica de lado
         self.ultimo_modelo = ""                 # quem respondeu a última chamada
+        from reservas import ias_do_ambiente, ordem_do_ambiente
+        ias = ias_do_ambiente()
+        self.ordem = ordem_do_ambiente(tem_gemini=self.client is not None)  # IA_ORDEM do .env
+        self.ias = ias
+        i = self.ordem.index("gemini") if "gemini" in self.ordem else len(self.ordem)
+        self.principais = [ias[n] for n in self.ordem[:i]]       # antes do Gemini
+        self.outras_ias = [ias[n] for n in self.ordem[i + 1:]]   # depois do Gemini
+        if not self.ordem:
+            raise ValueError("Nenhuma IA configurada: confira IA_ORDEM e as chaves no .env "
+                             "(GEMINI_API_KEY, ANTHROPIC_API_KEY, OPENAI_API_KEY, GROQ_API_KEY)")
+        log.info("Ordem das IAs: %s", " -> ".join(self.nome_da_ia(n) for n in self.ordem))
+        self._gemini_de_lado_ate = 0.0
+        if len(self.ordem) == 1:
+            log.warning("Só uma IA configurada (%s): se ela cair, os Sims param. Ponha outra chave no .env "
+                        "(GROQ_API_KEY é gratuita).", self.nome_da_ia(self.ordem[0]))
 
     async def _candidatos(self) -> list[str]:
         if self.reservas is None:
@@ -504,15 +533,26 @@ class Cerebro:
         import time
         todos = await self._candidatos()
         sem_cota = set()
-        for volta in range(2):
+        # Com IA de reserva, o Gemini tem pouco tempo e poucas tentativas: é
+        # melhor responder pelo Groq do que deixar a turma esperando minutos.
+        com_reserva = bool(getattr(self, "outras_ias", None))
+        voltas = 1 if com_reserva else 2
+        espera_max = ESPERA_COM_RESERVA_S if com_reserva else ESPERA_MAX_S
+        prazo = time.monotonic() + (PRAZO_GEMINI_S if com_reserva else 1e9)
+        tentados = 0
+        for volta in range(voltas):
             agora = time.monotonic()
             fila = [m for m in todos if self._descanso.get(m, 0) <= agora] or todos
             for modelo in fila:
+                if com_reserva and (tentados >= MAX_MODELOS_COM_RESERVA or time.monotonic() >= prazo):
+                    break
+                tentados += 1
                 try:
                     resp = await asyncio.wait_for(self.client.aio.models.generate_content(
-                        model=modelo, contents=contents, config=config), ESPERA_MAX_S)
+                        model=modelo, contents=contents, config=config),
+                        max(1.0, min(espera_max, prazo - time.monotonic())))
                 except asyncio.TimeoutError:
-                    log.warning("%s não respondeu em %ds; tentando outro.", modelo, ESPERA_MAX_S)
+                    log.warning("%s não respondeu a tempo; tentando outro.", modelo)
                     self._descanso[modelo] = time.monotonic() + DESCANSO_S
                     continue
                 except self._errors.APIError as e:
@@ -537,9 +577,9 @@ class Cerebro:
                     log.info("Respondido pelo modelo reserva %s.", modelo)
                 self.ultimo_modelo = modelo
                 return resp
-            if volta == 0:
+            if volta == 0 and voltas > 1:
                 await asyncio.sleep(5)
-        if sem_cota and len(sem_cota) == len(todos):
+        if sem_cota and len(sem_cota) == len(todos) or (com_reserva and sem_cota and len(sem_cota) == tentados):
             raise LimiteAtingido(espera=60)
         raise ErroCerebro("todos os modelos do Gemini estão ocupados agora")
 
@@ -565,25 +605,93 @@ class Cerebro:
         return decisoes
 
     async def _chamar(self, prompt: str) -> "Rodada":
+        return await self.perguntar_json(prompt, INSTRUCOES, Rodada, self.temperatura, "a rodada")
+
+    def nome_da_ia(self, n: str) -> str:
+        return "Gemini" if n == "gemini" else self.ias[n].nome
+
+    async def perguntar_json(self, texto: str, instrucoes: str, esquema, temperatura: float, o_que: str):
+        """Pede um JSON no formato `esquema` às IAs, na ordem de IA_ORDEM: a
+        primeira que responder vale. Se o filtro do Gemini barrar o conteúdo,
+        para ali e NÃO pergunta às seguintes (a turma tem todas as idades)."""
+        from reservas import perguntar_reservas
+        erro = None
+        for n in self.ordem:
+            if n == "gemini":
+                try:
+                    return await self._perguntar_gemini(texto, instrucoes, esquema, temperatura, o_que)
+                except ConteudoBloqueado:
+                    raise
+                except (ErroCerebro, LimiteAtingido) as e:
+                    erro = e
+                    continue
+            achado = await perguntar_reservas([self.ias[n]], instrucoes, texto, esquema, temperatura)
+            if achado is not None:
+                self.ultimo_modelo = achado[1]
+                if n != self.ordem[0]:
+                    log.info("Respondido por %s.", achado[1])
+                return achado[0]
+            log.warning("%s não respondeu; tentando a próxima IA.", self.nome_da_ia(n))
+            erro = erro or ErroCerebro(f"{self.nome_da_ia(n)} não respondeu")
+        import time
+        if "gemini" in self.ordem and self._gemini_de_lado_ate > time.monotonic():
+            # o Gemini foi pulado por ter falhado há pouco, e as outras também falharam: tenta ele de novo
+            self._gemini_de_lado_ate = 0.0
+            try:
+                return await self._perguntar_gemini(texto, instrucoes, esquema, temperatura, o_que)
+            except ConteudoBloqueado:
+                raise
+            except (ErroCerebro, LimiteAtingido) as e:
+                erro = e
+        raise erro or ErroCerebro("nenhuma IA respondeu")
+
+    async def _perguntar_gemini(self, texto: str, instrucoes: str, esquema, temperatura: float, o_que: str):
+        """Só o Gemini (todos os modelos dele). Se ele falhou há pouco e há
+        outras IAs depois dele na ordem, pula direto (GEMINI_DE_LADO_S)."""
+        import time
+        if self.client is None:
+            raise ErroCerebro("sem GEMINI_API_KEY no .env")
+        if self.outras_ias and time.monotonic() < self._gemini_de_lado_ate:
+            raise ErroCerebro("o Gemini falhou há pouco; indo direto à próxima IA")
         t = self._types
         config = t.GenerateContentConfig(
-            system_instruction=INSTRUCOES,
+            system_instruction=instrucoes,
             response_mime_type="application/json",
-            response_schema=Rodada,
-            temperature=self.temperatura,
+            response_schema=esquema,
+            temperature=temperatura,
             safety_settings=configuracao_seguranca(t),
         )
-        resp = await self.perguntar(prompt, config)
+        try:
+            resp = await self.perguntar(texto, config)
+        except (ErroCerebro, LimiteAtingido) as e:
+            if self.outras_ias and not isinstance(e, ConteudoBloqueado):
+                self._gemini_de_lado_ate = time.monotonic() + GEMINI_DE_LADO_S
+                log.warning("Gemini fora (%s); indo direto às próximas IAs pelos próximos %d min.",
+                            e, GEMINI_DE_LADO_S // 60)
+            raise
 
         feedback = getattr(resp, "prompt_feedback", None)
         fim = resp.candidates[0].finish_reason if resp.candidates else None
         if (feedback and feedback.block_reason) or "SAFETY" in str(fim):
-            raise ConteudoBloqueado("o filtro do Gemini barrou a rodada")
+            raise ConteudoBloqueado(f"o filtro do Gemini barrou {o_que}")
 
-        rodada = resp.parsed
-        if rodada is None:  # JSON fora do formato
+        resposta = resp.parsed
+        if resposta is None:  # JSON fora do formato
             try:
-                rodada = Rodada.model_validate_json(resp.text or "")
+                resposta = esquema.model_validate_json(resp.text or "")
             except ValueError as e:
                 raise ErroCerebro(f"resposta inválida: {resp.text!r}") from e
-        return rodada
+        return resposta
+
+        feedback = getattr(resp, "prompt_feedback", None)
+        fim = resp.candidates[0].finish_reason if resp.candidates else None
+        if (feedback and feedback.block_reason) or "SAFETY" in str(fim):
+            raise ConteudoBloqueado(f"o filtro do Gemini barrou {o_que}")
+
+        resposta = resp.parsed
+        if resposta is None:  # JSON fora do formato
+            try:
+                resposta = esquema.model_validate_json(resp.text or "")
+            except ValueError as e:
+                raise ErroCerebro(f"resposta inválida: {resp.text!r}") from e
+        return resposta

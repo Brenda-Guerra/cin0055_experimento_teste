@@ -33,7 +33,7 @@ def mostrar_casa(sims):
 async def main() -> None:
     load_dotenv()
     mundo = Mundo("dados_teste/sims.json", "dados_teste/troca", "dados_teste")
-    cerebro = Cerebro(os.environ["GEMINI_API_KEY"], os.getenv("GEMINI_MODELO", "gemini-3.5-flash-lite"))
+    cerebro = Cerebro(os.getenv("GEMINI_API_KEY") or "", os.getenv("GEMINI_MODELO", "gemini-3.5-flash-lite"))
     gerador = Gerador(cerebro, int(os.getenv("MORADORES_MIN", 2)), int(os.getenv("MORADORES_MAX", 4)),
                       arquivo_recentes=mundo.dados / "nomes_recentes.json")
     motor = Motor(mundo, cerebro, ocioso_s=0.001, limite_diario=int(os.getenv("LIMITE_DIARIO", 400)))
