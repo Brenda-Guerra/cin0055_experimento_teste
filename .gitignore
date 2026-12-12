@@ -1,0 +1,6 @@
+# Segredos e dados locais: nunca vão para o repositório
+.env
+dados/
+retratos_diagnostico/
+__pycache__/
+*.pyc
