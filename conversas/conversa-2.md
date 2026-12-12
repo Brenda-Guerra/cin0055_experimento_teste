@@ -1,6 +1,6 @@
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
 
 > sabendo que as imagens nao sao carregadas no arquivo package ate o fechamento
@@ -112,7 +112,7 @@
   fotos. Se quiser, removo também, mas aí o mod precisa ser instalado de novo.
 
   Guardei cópias dos arquivos antes das mudanças em
-  C:\Users\brend\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
+  C:\Users\<usuario>\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
   6e9-695e66962ceb\scratchpad\.
 
 > mais uma coisa para alterar: acho que
@@ -351,12 +351,12 @@
   sobe, e depois disso é preciso reiniciar o jogo para ele valer.
 
   Guardei cópias de cerebro.py e npcgen.py de antes das mudanças em
-  C:\Users\brend\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
+  C:\Users\<usuario>\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
   6e9-695e66962ceb\scratchpad\. A cópia de mundo.py que está lá já tem as
   mudanças, porque copiei depois de editar.
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
   ⎿  [Image #1]
 
@@ -410,7 +410,7 @@
   nova (arthur, b, bruno, caio, hugo, lorena, nelson, theo), para serem
   refeitos. Quem tem retrato no cache recebe o retrato de novo. Theo, Arthur e
   Caio são recortados da barra quando o jogo estiver na frente, no modo ao vivo.
-  Os arquivos removidos estão em C:\Users\brend\AppData\Local\Temp\claude\232b5
+  Os arquivos removidos estão em C:\Users\<usuario>\AppData\Local\Temp\claude\232b5
   ea3f5b5eec7\80f96fce-4250-4798-b6e9-695e66962ceb\scratchpad\recortes_errados\.
 
   Só confirmei que o código compila e importa; não testei com o jogo aberto.
@@ -605,7 +605,7 @@
   └────────────────────────────────────────┴────────┴───────┘
 
   Guardei uma cópia do barra.py anterior em
-  C:\Users\brend\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
+  C:\Users\<usuario>\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
   6e9-695e66962ceb\scratchpad\barra_original.py. Reinicie o servidor para valer.
 
 [Image #2]
@@ -677,7 +677,7 @@
     servidor novo).
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
   ⎿  [Image #3]
 
@@ -1112,7 +1112,7 @@
 
   As fotos erradas: tirei os 4 recortes vazios (Mirela, Olívia, Joaquim,
   Leopoldo). O servidor refaz sozinho assim que eles aparecerem na barra.
-  Guardei os arquivos em C:\Users\brend\AppData\Local\Temp\claude\232b5ea3f5b5ee
+  Guardei os arquivos em C:\Users\<usuario>\AppData\Local\Temp\claude\232b5ea3f5b5ee
   c7\80f96fce-4250-4798-b6e9-695e66962ceb\scratchpad\recortes_vazios\.
 
   Reinicie o servidor. O mod não mudou, então não precisa reiniciar o jogo. As
@@ -1394,7 +1394,7 @@
   As fotos da Zélia e da Oriana: o cache do jogo já tem os retratos delas. Tirei
   os recortes errados, e o servidor põe os retratos do cache na próxima
   leitura. Os recortes errados estão em
-  C:\Users\brend\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
+  C:\Users\<usuario>\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
   6e9-695e66962ceb\scratchpad\recortes_familia_antiga\.
 
   Reinicie o servidor. A mudança é só no servidor, mas se o jogo ainda não foi
@@ -1460,7 +1460,7 @@
   setup-token` and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\fotos.py in the
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\fotos.py in the
   IDE. This may or may not be related to the current task.</ide_opened_file>
 
 > mentira, o uso ainda esta em 21%. VOLTE A VERSÃO DO ARQUIVO QUE TIRAVA AS
@@ -1540,7 +1540,7 @@
      rodando, e sem ele nenhuma foto é atualizada.
   2. Reinicie o jogo, para carregar o mod restaurado.
 
-  Guardei as versões que tirei em C:\Users\brend\AppData\Local\Temp\claude\232b5
+  Guardei as versões que tirei em C:\Users\<usuario>\AppData\Local\Temp\claude\232b5
   ea3f5b5eec7\80f96fce-4250-4798-b6e9-695e66962ceb\scratchpad\depois_0000\, caso
   queira as mudanças da cozinha e da prioridade de volta depois.
 
@@ -1763,7 +1763,7 @@
   barra, ou selecione outro Sim no jogo (o fundo roxo some da b), e aguarde a
   próxima tentativa, que acontece a cada 2 s.
 
-> <ide_opened_file>The user opened the file c:\Users\brend\Documents\codigos\CI
+> <ide_opened_file>The user opened the file c:\Users\<usuario>\Documents\codigos\CI
   N0055\projeto-experimento\pagina\index.html in the IDE. This may or may not
   be related to the current task.</ide_opened_file>
   ⎿  [Image #16]
@@ -1874,7 +1874,7 @@
   estiver com a página da turma aberta precisa recarregar.
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
 
 > 2026-11-26 00:56:05,974 fotos INFO Barra: tentativa de 12.9 s para Murilo,
@@ -3305,7 +3305,7 @@
 
   As fotos: tirei as fotos vazias da Eliana e do Sérgio, e o servidor refaz
   assim que eles aparecerem na barra. Guardei as erradas em
-  C:\Users\brend\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
+  C:\Users\<usuario>\AppData\Local\Temp\claude\232b5ea3f5b5eec7\80f96fce-4250-4798-b
   6e9-695e66962ceb\scratchpad\recortes_vazios_noite\.
 
   Para valer: reinicie o servidor. O jogo não precisa ser reiniciado por causa

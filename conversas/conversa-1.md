@@ -1,6 +1,6 @@
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
 
 > eu preciso que seja resolvido o sistema de aquisição de foto dos personagens
@@ -489,7 +489,7 @@
   confirmar. Se dois adultos novos saírem com as fotos trocadas, a causa é essa.
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
   ⎿  [Image #1]
 
@@ -770,7 +770,7 @@
   nenhuma janela aberta no jogo, é esse limite: me avise que eu baixo.
 
 > <ide_opened_file>The user opened the file
-  c:\Users\brend\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
+  c:\Users\<usuario>\Documents\codigos\CIN0055\projeto-experimento\.env in the IDE.
   This may or may not be related to the current task.</ide_opened_file>
 
 > outro problema, as vezes quando passa pra ia de backup (groq) o loading trava

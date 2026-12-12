@@ -25,8 +25,8 @@
 #                                     (o automático refaz ao trocar de lote e a cada minuto)
 #   npcgen.retratos                -> uma notificação com o rosto de cada morador (para o
 #                                     jogo gerar os retratos que a página mostra)
-#   npcgen.salvar                  -> salva o jogo (o mod faz isso sozinho depois de gerar, para
-#                                     o jogo gravar os retratos dos moradores novos)
+#   npcgen.salvar                  -> salva o jogo (o jogo grava os retratos dos moradores novos;
+#                                     o mod não faz mais isso sozinho: SALVAR_PARA_RETRATOS=False)
 #   npcgen.jogo                    -> o que o /gerar vai saber do seu Sim e do lote (jogo.json)
 #   npcgen.lacos                   -> apresenta os moradores e (re)aplica as barras de
 #                                     amizade/romance do /gerar (o automático faz sozinho)
